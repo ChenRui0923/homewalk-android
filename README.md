@@ -13,6 +13,7 @@
 ## 应用内更新
 
 - **自动检查**：每次启动时在后台匿名请求 `https://api.github.com/repos/ChenRui0923/homewalk-android/releases/latest`，与当前版本号比较；6 小时内只查一次。没有新版本或网络失败时静默不打扰，有新版本才弹窗，可选择「下载并安装 / 跳过这个版本 / 稍后」。
+- **限流兜底**：GitHub API 匿名额度按出口 IP 每小时 60 次，被限流时自动改走 `github.com/.../releases/latest` 的 302 跳转取版本号，再按 `homewalk-android-<tag>.apk` 的命名下载。
 - **手动检查**：右上角 ⓘ →「漫游说明」→ 底部「检查更新」。不受 6 小时限制、不受「跳过这个版本」影响，并且一定会给出结果：已是最新、有新版、或检查失败。
 - 新版本必须先打 tag 发 Release，应用才有包可下。
 - 更新要求：包名 `com.mopi.homewalk` 不变、签名证书与首发一致、`versionCode` 递增（CI 自动取 Actions 运行序号，单调递增）。三者任一不满足，系统会拒绝覆盖安装。

@@ -73,9 +73,31 @@ final class Updater {
         }
         final String skipped = prefs.getString(SKIPPED, "");
         new Thread(() -> {
+            String tag = "";
+            String url = null;
             try {
                 JSONObject release = new JSONObject(get(API));
-                String version = release.optString("tag_name", "").replaceFirst("^[vV]", "").trim();
+                tag = release.optString("tag_name", "").trim();
+                JSONArray assets = release.optJSONArray("assets");
+                if (assets != null) {
+                    for (int i = 0; i < assets.length(); i++) {
+                        JSONObject asset = assets.getJSONObject(i);
+                        if (asset.optString("name", "").endsWith(".apk")) {
+                            url = asset.optString("browser_download_url", "");
+                            break;
+                        }
+                    }
+                }
+            } catch (Exception apiError) {
+                // GitHub API 匿名额度按出口 IP 算（每小时 60 次），共享网络里容易 403。
+                // 退回 github.com/releases/latest 的 302 跳转拿 tag，不消耗 API 额度。
+                try {
+                    tag = latestTagViaRedirect();
+                } catch (Exception ignored) {
+                }
+            }
+            try {
+                String version = tag.replaceFirst("^[vV]", "").trim();
                 if (version.isEmpty() || compare(version, BuildConfig.VERSION_NAME) <= 0) {
                     if (manual) {
                         ui(activity, () -> latest(activity));
@@ -85,30 +107,15 @@ final class Updater {
                 if (!manual && version.equals(skipped)) {
                     return;
                 }
-                JSONArray assets = release.optJSONArray("assets");
-                String url = null;
-                String name = "居所漫游.apk";
-                if (assets != null) {
-                    for (int i = 0; i < assets.length(); i++) {
-                        JSONObject asset = assets.getJSONObject(i);
-                        String assetName = asset.optString("name", "");
-                        if (assetName.endsWith(".apk")) {
-                            url = asset.optString("browser_download_url", "");
-                            name = assetName;
-                            break;
-                        }
-                    }
-                }
                 if (url == null || url.isEmpty()) {
-                    if (manual) {
-                        ui(activity, () -> toast(activity, "最新版本还没有可下载的安装包"));
-                    }
-                    return;
+                    // 与工作流产出命名一致：homewalk-android-<tag>.apk
+                    url = "https://github.com/" + BuildConfig.GH_REPO
+                            + "/releases/download/" + tag + "/homewalk-android-" + tag + ".apk";
                 }
                 final String downloadUrl = url;
                 ui(activity, () -> prompt(activity, version, downloadUrl, manual));
             } catch (Exception e) {
-                // 自动检查：无网络、仓库私有、没有 Release，一律静默，不打扰打开页面的用户
+                // 自动检查：无网络、没有 Release，一律静默，不打扰打开页面的用户
                 if (manual) {
                     ui(activity, () -> toast(activity, "检查更新失败，请检查网络后重试"));
                 }
@@ -282,6 +289,27 @@ final class Updater {
                 out.write(buffer, 0, n);
             }
             return new String(out.toByteArray(), StandardCharsets.UTF_8);
+        }
+    }
+
+    /** 访问 github.com/<repo>/releases/latest，不跟随跳转，从 Location 里取最新 tag。 */
+    private static String latestTagViaRedirect() throws Exception {
+        HttpURLConnection connection = (HttpURLConnection) new URL(
+                "https://github.com/" + BuildConfig.GH_REPO + "/releases/latest").openConnection();
+        connection.setInstanceFollowRedirects(false);
+        connection.setRequestProperty("User-Agent", "homewalk-updater");
+        connection.setConnectTimeout(15_000);
+        connection.setReadTimeout(15_000);
+        try {
+            int code = connection.getResponseCode();
+            String location = connection.getHeaderField("Location");
+            int marker = location == null ? -1 : location.indexOf("/releases/tag/");
+            if (code / 100 != 3 || marker < 0) {
+                return "";
+            }
+            return location.substring(marker + "/releases/tag/".length()).trim();
+        } finally {
+            connection.disconnect();
         }
     }
 
