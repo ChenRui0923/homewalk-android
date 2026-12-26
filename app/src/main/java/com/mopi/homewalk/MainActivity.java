@@ -109,6 +109,10 @@ public final class MainActivity extends Activity {
         String js = "(function(){"
             + "var d=document.getElementById('help');"
             + "if(!d||document.getElementById('hwUpdate'))return;"
+            + "if(!document.getElementById('hwStyle')){"
+            + "var st=document.createElement('style');st.id='hwStyle';"
+            + "st.textContent='#help{overflow-y:auto;overscroll-behavior:contain}';"
+            + "document.head.appendChild(st);}"
             + "var s=document.createElement('div');s.id='hwUpdate';"
             + "s.innerHTML='<h3>应用更新</h3><p>当前版本 '+"
             + version
