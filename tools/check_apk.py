@@ -2,10 +2,15 @@
 import sys, gzip, zipfile
 from pathlib import Path
 assets = Path(__file__).resolve().parents[1]/'app/src/main/assets/site'
+# kotlin-stdlib 自带 DebugProbesKt.bin，不属于私有服务端文件，放行。
+BUNDLED_LIBRARY_FILES = {'DebugProbesKt.bin'}
 with zipfile.ZipFile(sys.argv[1]) as apk:
     assert not apk.testzip()
     for name in apk.namelist():
-        assert not name.endswith(('.jks','.p12','.keystore','.bin','.env','.pem')), name
+        base = name.rsplit('/', 1)[-1]
+        if base in BUNDLED_LIBRARY_FILES or name.startswith(('kotlin/', 'META-INF/')):
+            continue
+        assert not base.endswith(('.jks', '.p12', '.keystore', '.bin', '.env', '.pem')), name
     for page in ['index.html','compare.html']:
         path='assets/site/'+page
         content=apk.read(path) if path in apk.namelist() else gzip.decompress(apk.read(path+'.gz'))

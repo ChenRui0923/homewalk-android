@@ -57,6 +57,9 @@ jobs:
         if: always()
         run: rm -f "$RUNNER_TEMP/release.jks"
       - name: Verify bundled content and certificate
+        env:
+          KEYSTORE_PASS: ${{ secrets.KEYSTORE_PASS }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
         run: |
           set -eu
           apk=app/build/outputs/apk/release/app-release
@@ -64,7 +67,14 @@ jobs:
           if [[ "$SIGNED" == true ]]; then
             apk="$apk.apk"
             "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs "$apk" > cert.txt
-            grep -F 'certificate SHA-256 digest: 3cfea04ddf7c0a8471760b5d6356b20417bcaa5692cc1f2a8f477dab3b8ea18f' cert.txt
+            # 与 Secrets 里那把 key 的实际证书比对，换 key 时不用改这个文件。
+            expected=$("$JAVA_HOME/bin/keytool" -list -v -keystore "$KEYSTORE_PATH" \
+              -storepass "$KEYSTORE_PASS" -alias "$KEY_ALIAS" \
+              | awk -F': ' '/SHA256:/ {print $2; exit}' | tr -d ':' | tr 'A-F' 'a-f')
+            actual=$(awk -F': ' '/certificate SHA-256 digest/ {print $2; exit}' cert.txt)
+            echo "keystore cert: $expected"
+            echo "apk cert     : $actual"
+            [[ -n "$expected" && "$expected" == "$actual" ]]
           else
             apk="$apk-unsigned.apk"
             name="$name-unsigned"
