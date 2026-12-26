@@ -46,6 +46,12 @@ jobs:
             printf '%s' "$B64" | base64 --decode > "$RUNNER_TEMP/release.jks"
             echo "KEYSTORE_PATH=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
             echo "SIGNED=true" >> "$GITHUB_ENV"
+            # 趁 keystore 还在，取出签名证书指纹（后面 Remove temporary key 会删掉文件）
+            signer=$("$JAVA_HOME/bin/keytool" -exportcert -rfc -keystore "$RUNNER_TEMP/release.jks" \
+              -storepass "$STORE" -alias "$ALIAS" \
+              | openssl x509 -noout -fingerprint -sha256 | cut -d= -f2 | tr -d ':' | tr 'A-F' 'a-f')
+            echo "SIGNER_CERT=$signer" >> "$GITHUB_ENV"
+            echo "Signer cert SHA-256: $signer" >> "$GITHUB_STEP_SUMMARY"
           fi
       - name: Build and lint
         env:
@@ -64,7 +70,12 @@ jobs:
           if [[ "$SIGNED" == true ]]; then
             apk="$apk.apk"
             "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs "$apk" > cert.txt
-            grep -F 'certificate SHA-256 digest: 3cfea04ddf7c0a8471760b5d6356b20417bcaa5692cc1f2a8f477dab3b8ea18f' cert.txt
+            # 与 Secrets 里那把 key 的实际证书比对，换 key 时不用改这个文件。
+            expected="$SIGNER_CERT"
+            actual=$(awk -F': ' '/certificate SHA-256 digest/ {print $2; exit}' cert.txt)
+            echo "keystore cert: $expected"
+            echo "apk cert     : $actual"
+            [[ -n "$expected" && "$expected" == "$actual" ]] || { echo "证书指纹不一致"; exit 1; }
           else
             apk="$apk-unsigned.apk"
             name="$name-unsigned"
@@ -84,7 +95,7 @@ jobs:
       version: ${{ env.VERSION }}
   publish:
     needs: package
-    if: github.ref_type == 'tag' && needs.package.outputs.signed == 'true' && github.event.repository.private
+    if: github.ref_type == 'tag' && needs.package.outputs.signed == 'true'
     permissions:
       contents: write
     runs-on: ubuntu-latest
@@ -93,7 +104,7 @@ jobs:
         with:
           name: homewalk-${{ needs.package.outputs.version }}-signed-true
           path: output
-      - name: Create a private release without overwriting existing assets
+      - name: Create the release with the signed APK
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh release create "$GITHUB_REF_NAME" output/* --repo "$GITHUB_REPOSITORY" --verify-tag --title "居所漫游 $GITHUB_REF_NAME" --generate-notes

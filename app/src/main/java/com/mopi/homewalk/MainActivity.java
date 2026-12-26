@@ -39,6 +39,7 @@ public final class MainActivity extends Activity {
                 android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT, this::goBack);
         }
         open();
+        Updater.check(this);
     }
 
     @SuppressLint("SetJavaScriptEnabled")
