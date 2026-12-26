@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#302e29"><title>居所漫游 · 复式实景重建</title>
+<link rel="icon" href="data:,"><style>/*STYLES*/</style></head>
+<body>
+<svg aria-hidden="true" width="0" height="0" style="position:absolute"><defs>
+<symbol id="photo" viewBox="0 0 24 24"><rect x="2.5" y="3.5" width="19" height="17" rx="3"/><circle cx="8" cy="9" r="1.6"/><path d="M3 18l4-4 2.5 2.5 6-6 6 6"/></symbol>
+<symbol id="grid" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.35"/><rect x="14" y="3" width="7" height="7" rx="1.35"/><rect x="3" y="14" width="7" height="7" rx="1.35"/><rect x="14" y="14" width="7" height="7" rx="1.35"/></symbol>
+<symbol id="mark" viewBox="0 0 38 42"><path d="M4 38V18a15 15 0 0 1 30 0v20H4Zm7 0V19a8 8 0 0 1 16 0v19M11 38l8-7 8 7M19 31V11"/></symbol>
+<symbol id="eye" viewBox="0 0 24 24"><path d="M2 12Q6.5 4.5 12 4.5T22 12Q17.5 19.5 12 19.5T2 12Z"/><circle cx="12" cy="12" r="3.5"/></symbol>
+<symbol id="user" viewBox="0 0 24 24"><circle cx="12" cy="7" r="3.8"/><path d="M4.5 21a7.5 7.5 0 0115 0Z"/></symbol>
+<symbol id="chair" viewBox="0 0 24 24"><path d="M5 11V7q0-3 3-3h8q3 0 3 3v4M5 18v2m14-2v2M7 14v-2a2.5 2.5 0 00-5 0v3q0 3 3 3h14q3 0 3-3v-3a2.5 2.5 0 00-5 0v2Z"/></symbol>
+<symbol id="info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 7.5v.2" stroke-width="2.2"/></symbol>
+<symbol id="location" viewBox="0 0 24 24"><path d="M12 22q-8-7.5-8-13a8 8 0 0116 0q0 5.5-8 13Z"/><circle cx="12" cy="9" r="2.7"/></symbol>
+<symbol id="redo" viewBox="0 0 24 24"><path d="M4 11a8 8 0 1 1 1.2 5M4 5v6h6"/></symbol>
+<symbol id="full" viewBox="0 0 24 24"><path d="M3.5 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></symbol>
+<symbol id="close" viewBox="0 0 24 24"><path d="M5 5l14 14M19 5 5 19"/></symbol>
+<symbol id="arrow" viewBox="0 0 24 24"><path d="M6 15l6-6 6 6"/></symbol>
+</defs></svg>
+<canvas id="view" tabindex="0" aria-label="三维室内漫游，拖动画面环视，方向键行走"></canvas>
+<div class="shade"></div>
+<header>
+ <div class="identity"><svg><use href="#mark"/></svg><div><h1>居所漫游</h1><span id="roomName">一层　·　客厅</span></div></div>
+ <div class="switch glass" role="group" aria-label="人称视角">
+ <button id="first" aria-pressed="true"><svg><use href="#eye"/></svg>第一人称</button>
+ <button id="third" aria-pressed="false"><svg><use href="#user"/></svg>第三人称</button></div>
+ <div class="actions">
+  <button id="showGallery" class="glass" title="查看静态精渲图"><svg><use href="#photo"/></svg>精渲</button>
+  <button id="showLayout" class="glass" aria-label="家具布置" title="家具布置"><svg><use href="#chair"/></svg><span>布置</span></button>
+  <button id="showHelp" class="glass icon" title="操作与还原说明" aria-label="操作与还原说明"><svg><use href="#info"/></svg></button>
+ </div>
+</header>
+<button id="doorAction" class="glass" hidden>打开房门</button>
+<div class="stick glass" role="group" aria-label="按住并拖动摇杆移动">
+ <svg><use href="#arrow"/></svg><svg><use href="#arrow"/></svg><svg><use href="#arrow"/></svg><svg><use href="#arrow"/></svg><span></span>
+</div>
+<div class="dock">
+ <div class="instruction">拖动画面环视<span></span><b>W A S D</b> 或方向键移动</div>
+ <nav class="glass" aria-label="快速到达">
+ <button id="showPlaces"><svg><use href="#grid"/></svg>全部空间</button>
+ <button data-direct="0" aria-pressed="true">客厅</button><button data-direct="3">餐厨</button><button data-direct="4">玄关</button><button data-direct="5">楼梯</button><button data-direct="8">二楼主卧</button>
+ </nav>
+</div>
+<footer>
+ <button class="glass icon" id="reset" title="回到起点 (R)" aria-label="回到起点"><svg><use href="#redo"/></svg></button>
+ <button class="glass icon" id="fullscreen" title="全屏显示" aria-label="全屏显示"><svg><use href="#full"/></svg></button>
+</footer>
+<dialog id="gallery" aria-labelledby="galleryTitle">
+ <div class="row"><h2 id="galleryTitle">静态精渲</h2><span>BLENDER　/　CYCLES</span><button data-close aria-label="关闭精渲"><svg><use href="#close"/></svg></button></div>
+ <div class="film"><img id="still" alt=""></div>
+ <div class="shots"><!-- STILLS --></div>
+</dialog>
+<dialog id="places" aria-labelledby="placesTitle">
+ <div class="row"><h2 id="placesTitle">全部空间</h2><button data-close aria-label="关闭"><svg><use href="#close"/></svg></button></div>
+ <h3>一层</h3><div class="choices">
+ <button data-view="0">客厅</button><button data-view="1">窗边茶区</button>
+ <button data-view="3">餐厨</button><button data-view="13">冰箱高柜</button>
+ <button data-view="17">冰箱旁白墙</button>
+ <button data-view="7">餐厅旁卧室</button><button data-view="11">卧室书桌</button>
+ <button data-view="4">入户玄关</button><button data-view="5">折返楼梯</button>
+ <button data-view="6">阳台侧卧室</button><button data-view="9">公卫</button>
+ <button data-view="2">洗衣区</button><button data-view="16">窗外街景</button></div>
+ <h3>二层</h3><div class="choices">
+ <button data-view="12">楼梯口玻璃</button><button data-view="14">二楼门口</button>
+ <button data-view="15">回望房门</button><button data-view="8">主卧</button><button data-view="10">主卫</button></div>
+</dialog>
+<dialog id="layout" aria-labelledby="layoutTitle">
+ <div class="row"><h2 id="layoutTitle">家具布置</h2><button data-close aria-label="关闭"><svg><use href="#close"/></svg></button></div>
+ <p>开关家具，比较通道和视线的变化。</p>
+ <label>棕色油蜡皮沙发<input type="checkbox" id="sofa" checked></label>
+ <label>阳台桌椅 <small>120 × 80 cm</small><input type="checkbox" id="alcove" checked></label>
+ <label>圆茶几 <small>试摆 · 直径 69 cm</small><input type="checkbox" id="trial"></label>
+ <div class="formFoot"><button id="empty">隐藏客厅家具</button><button id="restore">恢复实拍布置</button></div>
+ <p class="note">布置保存在本机。切换后，部分地面阴影及精渲图仍保留原布置。</p>
+</dialog>
+<dialog id="help" aria-labelledby="helpTitle">
+ <div class="row"><h2 id="helpTitle">漫游说明</h2><button data-close aria-label="关闭"><svg><use href="#close"/></svg></button></div>
+ <h3>在家里走动</h3>
+ <p>拖动画面环视，用左下角摇杆、WASD 或方向键移动。按 Q / E 转向，按 V 切换人称，按 R 回到起点。下方地点可以直接跳转。</p>
+ <p>选「窗外街景」后左右移动，可以比较近楼和远景的视差。「回望房门」展示关门状态，向前靠近时会自动开门。</p>
+ <h3>按实拍重建 · 尺寸待校准</h3>
+ <p>阳台桌为 120 × 80 厘米。一楼两张床宽 1.8 米，二楼床宽 2 米。飘窗进深、床边过道和厨房高低台按照片估算，楼层高差暂估 2.95 米。</p>
+ <div class="legend"><i></i><span>入户门的门面和锁具、楼梯转角尺寸还需核对。窗外的楼群和道路按视频估算位置，以三维场景呈现。楼距、层高和道路走向仍为近似值。</span></div>
+</dialog>
+<div id="loading">
+ <img id="cover" alt="客厅静态精渲">
+ <div class="loadbar glass"><span class="orbit"></span>正在载入三维空间<button id="peek">先看精渲</button></div>
+</div>
+<script>/*SCRIPT*/</script>
+<!-- LICENSE_THREE -->
+</body></html>

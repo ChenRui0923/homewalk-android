@@ -98,7 +98,10 @@ final class Updater {
             }
             try {
                 String version = tag.replaceFirst("^[vV]", "").trim();
-                if (version.isEmpty() || compare(version, BuildConfig.VERSION_NAME) <= 0) {
+                if (version.isEmpty()) {
+                    throw new IllegalStateException("Missing release tag");
+                }
+                if (compare(version, BuildConfig.VERSION_NAME) <= 0) {
                     if (manual) {
                         ui(activity, () -> latest(activity));
                     }

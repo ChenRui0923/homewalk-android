@@ -1,0 +1,755 @@
+// The two downstairs bedrooms are separate. The landing, patterned partition and
+// cabinet at the top of the stairs follow 全览 78–84s and 003443_628 8–17s.
+import * as T from 'three'
+import {kit, add, ctx, tex, basic, std, path, half, PI, randomSeq} from './assets.js'
+const TAU=2*PI
+function weave(seed, speckle=false){
+ const r=randomSeq(seed), c=ctx(256,256)
+ c.fillStyle=speckle?'#645f5a':'#ebe8e3';c.fillRect(0,0,256,256)
+ for(let k=0;k<9800;k++){
+  const a=r()>.5
+  c.fillStyle=r()>.5?'#ffffffe0':'#21181699'
+  c.globalAlpha=(speckle?.43:.15)*(.23+r()*.76)
+  c.fillRect(r()*256,r()*256,a?1:2+14*r(),a?2+13*r():1)
+ }
+ const m=tex(c);m.wrapS=m.wrapT=T.RepeatWrapping;m.repeat.set(7,6)
+ return m
+}
+function wrap(g,x,z,angle=0,y=0,name=''){
+ const a=new T.Group();a.name=name;a.position.set(x,y,z);a.rotation.y=angle;g.add(a);return a
+}
+function palette(m){
+ const fleck=weave(317,true),cotton=weave(25),boucle=weave(817)
+ const fabric=(color,map=cotton,rough=.91)=>std(color,rough,0,{map,bumpMap:map,bumpScale:.003})
+ const gold=std(0xc6975c,.29,.69),alloy=std(0xd8d6cf,.21,.81)
+ const milk=fabric(0xfffbf3),coal=fabric(0x939398,fleck)
+ const caramel=std(0x80503e,.425,.01,{bumpMap:boucle,bumpScale:.002})
+ const leather=std(0x79665a,.44,0,{bumpMap:cotton,bumpScale:.0025})
+ const pale=std(0xfbf9f3,.35),shell=fabric(0xc8b498,boucle),anth=fabric(0x5a5c52,boucle)
+ const oiled=m.wood.clone();oiled.color.multiplyScalar(1.35)
+ const led=basic(0xfff3d8), cream=std(0xf5efe5,.41,0,{emissive:0xffe7c6,emissiveIntensity:.32})
+ const flute=std(0x94877c,.49,.25),seam=std(0x6a574c,.65)
+ return {...m,alloy,flute,seam,milk,coal,caramel,leather,gold,pale,shell,anth,oiled,led,cream}
+}
+// Soft mattress top with a continuous piped edge. The light mattresses have
+// four-petal stitched depressions and the upstairs mattress has dark buttons.
+function quilt(g,w,d,m,master){
+ const nx=98,nz=86,a=new T.PlaneGeometry(w,d,nx,nz),p=a.attributes.position,colors=[]
+ const quiltMat=(master?m.coal:m.milk).clone();quiltMat.vertexColors=true
+ for(let j=0;j<=nz;j++)for(let i=0;i<=nx;i++){
+  const n=j*(nx+1)+i,xx=p.getX(n),zz=p.getY(n),x=xx/w,z=zz/d
+  const u=((x+.5)*11)%1-.5,v=((z+.5)*9)%1-.5
+  const k=Math.hypot(u,v),theta=Math.atan2(v,u)
+  const f=master?Math.exp(-k*k*32):Math.exp(-k*k*13)*(.65+.35*Math.cos(theta*4))
+  const r=.045,rx=Math.max(0,Math.abs(xx)-w/2+r),rz=Math.max(0,Math.abs(zz)-d/2+r)
+  const t=Math.max(0,1-r/Math.max(.00001,Math.hypot(rx,rz)))
+  p.setXYZ(n,xx-Math.sign(xx)*rx*t,zz-Math.sign(zz)*rz*t,.005-f*.011+.0005*Math.sin(n*7))
+  const s=1-f*(master?.72:.24)
+  colors.push(s,s,s)
+ }
+ a.setAttribute('color',new T.Float32BufferAttribute(colors,3));a.computeVertexNormals()
+ add(g,a,quiltMat,0,.553,0).rotation.x=-half
+ const line=[],r=.048
+ for(let i=0;i<4;i++)for(let j=0;j<=7;j++){
+  const q=(i+j/7)*half
+  line.push(new T.Vector3((i===1||i===2?-1:1)*(w/2-r)+r*Math.cos(q),0,(i>=2?-1:1)*(d/2-r)+r*Math.sin(q)))
+ }
+ const curve=new T.CatmullRomCurve3(line,true,'centripetal')
+ for(const h of [.314,.536]){
+  add(g,new T.TubeGeometry(curve,108,.0056,5,true),master?m.frame:m.trim,0,h,0)
+ }
+}
+function bed(g,m,z,d,master=false,head0=-5.86){
+ const scale=2.0, center=head0+1.16
+ const b=wrap(g,center,z,0,0,'床架和软包'),{box,cyl,shadow}=kit(b)
+ shadow(0,0,3.34,d*1.56,.48)
+ shadow(-.05,0,2.69,d*1.27,.44)
+ for(const i of [-1,1])for(const s of [-1,1]){
+  const x=i*.898,v=s*(d/2-.09)
+  cyl(.033,.019,.19,x,.095,v,m.darkWood,12)
+  cyl(.024,.023,.023,x,.018,v,m.gold,12)
+ }
+ box(2.096,.109,d+.083,-.009,.218,0,m.wood,.018)
+ box(2.039,.051,d+.018,0,.28,0,m.frame,.008)
+ box(scale,.254,d,0,.427,0,master?m.coal:m.milk,.044).name="床垫"
+ quilt(b,1.98,d-.02,m,master)
+ // Bed-head rail, padding and brass upholstery fasteners
+ const x=-1.035
+ box(.063,.883,d+.049,x-.029,.69,0,m.oiled,.022)
+ if(master){
+  const geo=new T.PlaneGeometry(d+.046,.842,100,36),p=geo.attributes.position,colors=[]
+  for(let i=0;i<p.count;i++){
+   const a=p.getX(i),v=p.getY(i),u=a/(d+.046)+.5,y=v/.842+.5
+   const j=Math.abs(u*9-Math.round(u*9)),k=Math.abs(y*3-Math.round(y*3))
+   const crease=Math.exp(-430*j*j)+Math.exp(-750*k*k)
+   const button=Math.exp(-34*(j*j+k*k))
+   const t=.98-crease*.18-button*.38
+   p.setZ(i,.033+.026*Math.pow(Math.abs(Math.sin(PI*9*u)*Math.sin(PI*3*y)),.43)-.004*crease-.03*button)
+   colors.push(t,t,t)
+  }
+  geo.setAttribute('color',new T.Float32BufferAttribute(colors,3));geo.computeVertexNormals()
+  const pad=m.leather.clone();pad.vertexColors=true
+  box(.103,.877,d+.075,x-.01,.706,0,m.leather,.035)
+  add(b,geo,pad,x+.008,.706,0).rotation.y=half
+ }else{
+  for(const s of [-1,1]){
+   const off=s*(d/2+.013)
+   cyl(.027,.026,.93,x,.685,off,m.oiled,16)
+   cyl(.028,.028,.015,x,1.142,off,m.gold,16)
+   box(.138,.616,d*.499,x+.032,.843,s*d*.25,m.caramel,.046).rotation.z=.045
+   box(.127,.247,d*.499,x+.025,.423,s*d*.25,m.caramel,.024)
+   for(let i=0;i<3;i++)cyl(.008,.008,.009,x+.097,1.098,off-s*(.061+.033*i),m.gold,12).rotation.z=half
+  }
+  box(.01,.058,.021,1.013,.408,-.071,m.frame,.005)
+  box(.01,.058,.021,1.013,.408,.071,m.frame,.005)
+  box(.01,.018,.159,1.017,.428,0,m.frame,.005)
+ }
+ const rect=[head0,center+1.04,z-d/2-.045,z+d/2+.045]
+ return rect
+}
+function headwall(g,m,z0,z1,z,w){
+ const {box}=kit(g)
+ const h=1.207
+ box(.052,h,z1-z0,-5.829,h/2,(z0+z1)/2,m.oiled)
+ box(.061,.017,z1-z0,-5.826,h,(z0+z1)/2,m.wood)
+ for(const s of [-1,1]){
+  const a=z+s*(w/2+.205)
+  if(a<z0+.11||a>z1-.11)continue
+  box(.012,.084,.201,-5.799,.845,a,m.flute,.004)
+  for(let i=-1;i<=1;i++)box(.005,.071,.058,-5.791,.845,a+.063*i,m.flute)
+  for(const i of [-1,1])box(.002,.009,.003,-5.787,.851,a+.062+i*.009,m.frame)
+ }
+}
+// All desks use +X as the facing direction. Wardrobes are split into actual leaves.
+function desk(parent,m,x,z,w,sign,style){
+ const g=wrap(parent,x,z,sign===1?0:PI,0,'悬空书桌'),{box}=kit(g)
+ box(.523,.134,w,.265,.665,0,m.oiled,.005)
+ box(.546,.024,w,.274,.743,0,m.oiled,.006)
+ box(.025,.134,.003,.517,.665,0,m.darkWood)
+ if(style==='side')return
+ box(.314,.588,w,.158,2.088,0,m.seam)
+ for(let j=0;j<3;j++)box(.022,.584,w/3-.003,.326,2.088,(j-1)*w/3,m.wall,.002)
+ box(.021,.282,w-.034,.019,1.647,0,m.oiled)
+ for(const s of [-1,0,1])box(.308,.285,.017,.155,1.648,s*(w/2-.0085),m.wood)
+ box(.315,.019,w,.158,1.496,0,m.oiled)
+ for(const y of [1.483,1.789])box(.009,.005,w-.03,.296,y,0,m.led)
+ box(.01,.092,.17,.006,.991,0,m.trim,.003)
+ for(let j=0;j<2;j++)for(const i of [-1,1])box(.006,.011,.003,.014,.999,i*.009+(j-.5)*.081,m.seam)
+}
+function chair(parent,m,x,z,sign){
+ const g=wrap(parent,x,z,sign===1?0:PI,0,'转椅'),{box,cyl,shadow}=kit(g)
+ const cover=sign===1?m.shell:m.anth
+ const rod=m.frame
+ for(let i=0;i<5;i++){
+  const a=i*TAU/5,r=.256,u=Math.cos(a),v=Math.sin(a)
+  path(g,[[0,.122,0],[u*.20,.083,v*.20],[u*r,.063,v*r]],.013,rod)
+  cyl(.032,.032,.035,u*r,.035,v*r,rod,14).rotation.z=half
+ }
+ cyl(.022,.032,.337,0,.226,0,rod)
+ box(.42,.087,.485,0,.446,0,cover,.042)
+ box(.084,.303,.474,.199,.618,0,cover,.04).rotation.z=-.18
+ path(g,[[.012,.391,-.197],[.218,.417,-.18],[.249,.556,-.17],[.249,.556,.17],[.218,.417,.18],[.012,.391,.197]],.011,rod)
+ for(const s of [-1,1]){
+  const t=s*.242
+  path(g,[[-.145,.438,t],[-.145,.609,t],[-.085,.627,t],[.164,.629,t],[.195,.568,t]],.009,rod)
+  if(sign===1)box(.243,.04,.046,-.027,.634,t,cover,.018)
+ }
+ shadow(.018,0,.962,.86,.37)
+}
+function wardrobe(parent,m,x,z,width,n,angle,waist=false){
+ const g=wrap(parent,x,z,angle,0,'衣柜'),{box,shadow}=kit(g)
+ // The exposed ends belong only to the 18 mm gables. The inset dark
+ // carcass stops at their inside faces, behind the full-overlay doors.
+ const end=.018,depth=.488,top=2.443
+ box(depth,top-.012,width-2*end,depth/2,(top+.012)/2,0,m.seam)
+ const w=width/n
+ for(let i=0;i<n;i++){
+  const v=(i+.5)*w-width/2
+  if(waist){
+   box(.022,1.691,w-.003,.499,1.5945,v,m.wall)
+   box(.022,.581,w-.003,.499,.306,v,m.wall)
+   box(.022,.149,w-.003,.499,.673,v,m.oiled)
+  }else box(.022,2.425,w-.003,.499,1.2275,v,m.wall)
+ }
+ // Leave a 3 mm reveal over the leaves. Stop at the ceiling soffit.
+ box(.51,2.454-top,width,.255,(top+2.454)/2,0,m.wall)
+ for(const s of [-1,1])box(depth,top,end,depth/2,top/2,s*(width-end)/2,m.wall)
+ shadow(.498,0,.53,width*1.34,.25)
+}
+function drape(parent,m,x,z,width,h,loops,sheer=false){
+ const geo=new T.PlaneGeometry(1,1,loops*9,18),p=geo.attributes.position,colors=[]
+ for(let k=0;k<p.count;k++){
+  const u=p.getX(k)+.5,v=.5-p.getY(k)
+  const b=TAU*u*loops+.21*Math.sin(u*4+v*3)
+  const gather=sheer?0:.27*Math.exp(-49*(v-.595)**2)
+  p.setXYZ(k,(u-.5)*width*(1-gather+.023*v*Math.cos(2.3*b)),h*(1-v)+.027+.006*Math.sin(b*.6)*v*v,.044*Math.cos(b)+.01*Math.sin(b*2)+.009*v*Math.sin(b*.5))
+  const t=.83+.158*Math.cos(b-.5)
+  colors.push(t,t,t)
+ }
+ geo.computeVertexNormals();geo.setAttribute('color',new T.Float32BufferAttribute(colors,3))
+ const curtain=(sheer?m.milk:m.anth).clone()
+ Object.assign(curtain,{side:T.DoubleSide,vertexColors:true,transparent:sheer,opacity:sheer?.66:1,depthWrite:!sheer})
+ if(sheer){curtain.emissive.setHex(0xc2b7ab);curtain.emissiveIntensity=.26}
+ add(parent,geo,curtain,x,0,z)
+ if(!sheer)kit(parent).box(width*.78,.084,.115,x,h*.406,z,m.anth,.022)
+}
+function floor(g,m,z0,z1){
+ const {plane}=kit(g)
+ const mat=m.floor.clone()
+ const mesh=plane(3.67,z1-z0,-4.025,0,(z0+z1)/2,mat,0,-half)
+ // Match the UV density of the living room without creating a stretch across short rooms.
+ const uv=mesh.geometry.attributes.uv
+ for(let i=0;i<uv.count;i++)uv.setXY(i,uv.getX(i)*3.67/4.075,uv.getY(i)*(z1-z0)/8.8)
+}
+function ceiling(g,m,z0,z1,w0,w1,style){
+ const {box,cyl}=kit(g),d=z1-z0,zc=(z1+z0)/2,x=(w0+w1)/2
+ box(3.67,.11,d,-4.025,2.765,zc,m.trim)
+ for(const [a,b] of [[-5.86,w0],[w1,-2.19]]){
+  const s=a===w1?-1:1
+  box(b-a,.256,d,(a+b)/2,2.582,zc,m.trim)
+  box(.026,.036,d,(s===1?b:a)+s*.012,2.47,zc,m.trim)
+  box(.009,.012,d,(s===1?b:a)+s*.029,2.492,zc,m.led)
+ }
+ for(const s of [-1,1]){
+  const deep=style===-1&&s===1?.742:.289
+  const z=zc+s*(d-deep)/2
+  box(w1-w0,.255,deep,x,2.582,z,m.trim)
+  const q=z-s*deep/2
+  box(w1-w0,.036,.026,x,2.47,q-s*.012,m.trim)
+  box(w1-w0,.012,.01,x,2.492,q-s*.03,m.led)
+ }
+ const at=style===1?z0+.21:z1-.21
+ box(2.267,.019,.151,-4.058,2.448,at,m.trim)
+ for(let i=0;i<9;i++)box(2.214,.003,.008,-4.058,2.437,at+.014*(i-4),m.frame)
+ const pos=style===-1?-.86:zc
+ // Flush fittings. The pleated scallop lamp is visible in 003814.
+ if(style===0){
+  cyl(.083,.067,.108,x,2.658,pos,m.flute)
+  for(let i=0;i<12;i++){
+   const petal=add(g,new T.SphereGeometry(1,12,8),m.cream,x+.12*Math.cos(i*PI/6),2.566,pos+.12*Math.sin(i*PI/6))
+   petal.scale.set(.114,.063,.048);petal.rotation.y=-i*PI/6
+  }
+  cyl(.10,.031,.044,x,2.518,pos,m.cream)
+ }else{
+  cyl(.06,.058,.102,x,2.656,pos,m.trim)
+  const profile=[[.001,2.617],[.167,2.606],[.207,2.582],[.209,2.552],[.198,2.52],[.131,2.473],[.049,2.45],[.001,2.444]]
+  add(g,new T.LatheGeometry(profile.map(p=>new T.Vector2(...p)),40),m.cream,x,0,pos)
+  cyl(.212,.212,.015,x,2.561,pos,style===-1?m.flute:m.oiled,40)
+  cyl(.024,.016,.045,x,2.435,pos,m.oiled,22)
+ }
+}
+function glazing(g,m,z,sign,a,b,sill,split,interior=false){
+ const {box,plane}=kit(g),w=b-a,x=(a+b)/2,h=2.315-sill,y=(sill+2.315)/2
+ const mid=z-sign*.054
+ for(const [l,r] of [[-5.86,a],[b,-2.19]])box(r-l,2.71,.108,(l+r)/2,1.355,mid,m.wall)
+ box(w,sill,.1079,x,sill/2,mid,m.wall)
+ box(w,.395,.1079,x,2.5125,mid,m.wall)
+ box(w+.02,.022,.159,x,sill,mid+sign*.024,m.stone,.002)
+ for(const p of [a+.026,split,b-.026])box(.052,h,.061,p,y,mid,m.frame)
+ for(const p of [sill+.027,2.292])box(w,.047,.061,x,p,mid,m.frame)
+ const c=(a+split)/2
+ box(split-a-.078,.051,.056,c,1.01,mid,m.frame)
+ for(let j=0;j<8;j++)box(split-a-.074,.02,.022,c,1.105+j*.144,mid+sign*.05,m.frame)
+ for(const [p,k] of [[a+.181,1.463],[split-.114,1.614]])box(.017,.161,.022,p,k,mid+sign*.05,m.frame)
+ box(.027,.158,.046,split-.062,1.438,mid+sign*.048,m.frame,.006)
+ box(.113,.019,.036,split-.103,1.444,mid+sign*.068,m.frame,.006)
+}
+function doorway(g,m,a,b,z,x0=-5.86){
+ const {box,cyl}=kit(g)
+ for(const [l,r] of [[x0,a],[b,-2.19]])if(r-l>.001)box(r-l,2.71,.12,(l+r)/2,1.355,z-.06,m.wall)
+ box(b-a,.46,.12,(a+b)/2,2.48,z-.06,m.wall)
+ for(const x of [a,b])box(.032,2.26,.139,x,1.13,z-.06,m.trim,.0025)
+ box(b-a+.031,.032,.139,(a+b)/2,2.251,z-.06,m.trim,.0025)
+ // Door against the right cheek, including the recessed linear grip detail.
+ const center=z-.128-(b-a-.042)*.5
+ box(.045,2.218,b-a-.042,b-.051,1.12,center,m.trim,.003)
+ const latch=center-(b-a-.042)/2+.088
+ for(let i=-3;i<=3;i++)box(.003,2.213,.003,b-.073,1.121,latch+i*.012,m.stone)
+ for(const y of [.915,1.016])cyl(.029,.029,.011,b-.081,y,latch,m.frame,18).rotation.z=half
+ cyl(.009,.009,.049,b-.111,1.016,latch,m.frame,14).rotation.z=half
+ cyl(.013,.012,.129,b-.129,1.016,latch+.056,m.darkWood,18).rotation.x=half
+ for(const y of [.172,1.818,2.058])box(.021,.104,.023,b-.029,y,z-.138,m.frame)
+}
+function secondary(g,m,rects){
+ const {box,plane}=kit(g)
+ // The shared window projects into the laundry only between the returns.
+ floor(g,m,-2.142,1.08)
+ ceiling(g,m,-2.25,.96,-5.65,-2.69,0)
+ box(.13,2.71,3.21,-5.925,1.355,-.645,m.wall)
+ box(.055,2.71,3.21,-2.1675,1.355,-.645,m.wall)
+ box(.021,.054,3.21,-2.205,.027,-.645,m.wood)
+ const z=-2.542, a=-5.058,b=-2.86,mid=(a+b)/2
+ box(.1525,2.71,.26,-2.11375,1.355,-2.23,m.wall)
+ plane(b-a,.400,mid,0,-2.342,m.floor,0,-half)
+ box(b-a,.127,.4,mid,2.5835,-2.342,m.trim)
+ for(const [l,r] of [[-5.86,a],[b,-2.19]]) {
+  box(r-l,2.71,.218,(l+r)/2,1.355,-2.251,m.wall)
+  box(r-l,.052,.018,(l+r)/2,.026,-2.133,m.wood)
+ }
+ for(const x of [a-.038,b+.038])box(.076,2.52,.29,x,1.26,-2.505,m.wall)
+ const u=-5.035,v=-3.19
+ for(const [l,r] of [[a,u],[v,b]])box(r-l,2.52,.108,(l+r)/2,1.26,z-.054,m.wall)
+ box(v-u,.727,.108,(v+u)/2,.3635,z-.054,m.wall)
+ box(v-u,.205,.108,(v+u)/2,2.4175,z-.054,m.wall)
+ box(v-u+.006,.022,.163,(v+u)/2,.727,z-.029,m.stone,.002)
+ box(b-a,.052,.018,mid,.026,z+.009,m.wood)
+ doorway(g,m,-3.35,-2.46,1.08)
+ box(2.50,.054,.019,-4.605,.027,.949,m.wood)
+ headwall(g,m,-2.14,.957,-.59,1.8)
+ rects.push(bed(g,m,-.59,1.8))
+ for(const sign of [-1,1]){
+  drape(g,m,mid+.94*sign,-2.366,.26,2.38,5)
+  drape(g,m,mid+.549*sign,-2.448,1.096,2.39,8,true)
+ }
+ wardrobe(g,m,-2.19,-.16,1.142,3,PI,true)
+ desk(g,m,-2.19,-1.375,1.289,-1)
+ chair(g,m,-2.957,-1.319,-1)
+ rects.push([-5.92,a,-2.65,-2.142],[b,-2.19,-2.65,-2.142],[a,b,-2.65,-2.301],
+  [-5.94,-5.798,-2.11,.961],[-5.86,-3.35,.96,1.08],[-2.46,-2.19,.96,1.08],
+  [-2.54,-2.18,.11,1.059],[-2.74,-2.19,-2.14,.41],[-3.156,-2.73,-1.581,-1.059],[-2.192,-2.15,-2.1,.96])
+}
+// The dressing table meets the FRONT plane of the wardrobe, rather than
+// continuing behind it. Both the narrow window and the bed face +X.
+// The deep return on the right is open towards the bed (+Z), with two niches.
+function writingCorner(g,m){
+ const {box,cyl,plane,shadow}=kit(g)
+ const lo=4.67, hi=5.744, a=4.956, b=5.487, mid=(a+b)/2
+ const plank=(x1,x2,y1,y2,z1,z2,mat=m.oiled,r=0)=>box(x2-x1,y2-y1,z2-z1,(x1+x2)/2,(y1+y2)/2,(z1+z2)/2,mat,r)
+ // Full-height walnut lining and a real, recessed opening.
+ plank(-6,-5.86,0,2.71,4.16,a,m.wall)
+ plank(-6,-5.86,0,2.71,b,8.60,m.wall)
+ plank(-6,-5.86,0,.893,a,b)
+ plank(-6,-5.86,2.235,2.71,a,b)
+ plank(-5.86,-5.802,0,.893,lo,hi)
+ plank(-5.86,-5.802,.893,2.454,lo,a)
+ plank(-5.86,-5.802,.893,2.454,b,5.598)
+ plank(-5.86,-5.802,2.235,2.454,a,b)
+ plank(-5.86,-5.802,.893,1.215,5.598,hi)
+ plank(-5.937,-5.802,.893,.908,a,b)
+ plank(-5.937,-5.802,2.218,2.235,a,b)
+ for(const z of [a+.008,b-.008])box(.133,1.31,.016,-5.869,1.563,z,m.oiled)
+ for(const z of [a+.037,b-.037])box(.054,1.31,.042,-5.944,1.563,z,m.frame)
+ for(const y of [.928,2.198])box(.054,.04,b-a-.116,-5.944,y,mid,m.frame)
+ for(let i=0;i<8;i++)box(.021,.016,b-a-.038,-5.888,1.036+.148*i,mid,m.frame,.001)
+ for(const [z,y] of [[a+.159,1.258],[b-.105,1.11]])box(.022,.148,.016,-5.888,y,z,m.frame)
+ box(.014,.129,.026,-5.912,1.502,a+.085,m.frame,.002)
+ box(.038,.019,.021,-5.889,1.467,a+.085,m.frame,.003)
+ box(.022,.018,.111,-5.862,1.467,a+.135,m.frame,.004)
+ // The two drawer fronts are separated by a thin reveal under one top.
+ plank(-5.801,-5.306,.729,.753,lo,hi,m.oiled,.004)
+ plank(-5.798,-5.359,.596,.728,lo+.005,hi-.005,m.darkWood,.002)
+ const w=(hi-lo)*.5
+ for(let i=0;i<2;i++)plank(-5.359,-5.335,.597,.725,lo+i*w+.002,lo+(i+1)*w-.002,m.oiled,.002)
+ // Perpendicular end cabinet, with an open cubby above the desktop.
+ plank(-5.858,-5.31,.005,.729,4.161,lo,m.wall)
+ plank(-5.858,-5.31,.729,1.721,4.161,4.337,m.wood)
+ for(const x of [-5.813,-5.322])box(.019,.968,.329,x,1.237,4.5015,m.oiled)
+ plank(-5.803,-5.332,1.222,1.24,4.337,4.664,m.oiled,.0015)
+ plank(-5.858,-5.31,1.721,2.44,4.161,4.645,m.seam)
+ plank(-5.858,-5.312,1.723,2.439,4.645,4.67,m.wall,.0015)
+ shadow(-5.61,5.21,.852,1.49,.25)
+ // Keep cabinet top below the lowered ceiling and make every door flush.
+ plank(-5.31,-3.53,.012,2.435,4.161,4.646,m.seam)
+ for(let j=0;j<4;j++){
+  const x=-5.31+j*.445
+  plank(x+.0015,x+.4435,.018,2.439,4.646,4.67,m.wall,.0015)
+ }
+ plank(-5.31,-3.53,0,.012,4.16,4.628,m.darkWood)
+ plank(-3.53,-3.511,.012,2.44,4.16,4.669,m.wall)
+ shadow(-4.43,4.642,2.25,.54,.23)
+}
+const pegEnd=-2.921
+function pegboard(g,m){
+ // Leave the clear return at the door end of this wall for the open leaf.
+ const width=pegEnd+3.511
+ const rack=wrap(g,pegEnd-width/2,0,0,0,'房门旁洞洞板')
+ const {box,cyl}=kit(rack)
+ // Separate hole geometry keeps the dot spacing independent of veneer UVs.
+ box(width,1.42,.028,0,1.46,4.178,m.oiled)
+ const holes=[],uv=[],idx=[]
+ for(let j=0;j<14;j++)for(let i=0;i<6;i++){
+  const x=-.25+.1*i,y=.81+.1*j,n=holes.length/3
+  for(let k=0;k<10;k++){
+   const dx=Math.cos(TAU*k/10),dy=Math.sin(TAU*k/10)
+   holes.push(x+dx*.0065,y+dy*.0065,4.1926)
+   uv.push(.5+dx*.5,.5+dy*.5)
+   if(k>=2)idx.push(n,n+k-1,n+k)
+  }
+ }
+ const geo=new T.BufferGeometry()
+ geo.setAttribute('position',new T.Float32BufferAttribute(holes,3))
+ geo.setAttribute('uv',new T.Float32BufferAttribute(uv,2))
+ geo.setIndex(idx);geo.computeVertexNormals()
+ add(rack,geo,std(0x271810),0,0,0)
+ for(let j=0;j<4;j++)cyl(.007,.007,.04,-.15+j*.1,1.81,4.212,m.wood,12).rotation.x=half
+ box(width,.274,.31,0,2.307,4.317,m.wall)
+ box(width,.023,.334,0,.739,4.329,m.oiled,.002)
+ for(const s of [-1,1]){
+  box(width/2-.004,.708,.32,s*width/4,.371,4.321,m.wall,.0015)
+  box(.017,1.419,.282,s*(width/2-.0085),1.46,4.334,m.oiled)
+ }
+}
+function kitchenBedroom(g,m,rects){
+ const {box}=kit(g)
+ floor(g,m,4.04,8.60)
+ ceiling(g,m,4.16,8.60,-5.59,-2.465,1)
+ box(3.67,2.71,.12,-4.025,1.355,4.10,m.wall)
+ box(.05,2.71,3.70,-2.165,1.355,6.75,m.wall)
+ box(.023,.052,3.70,-2.201,.026,6.75,m.wood)
+ writingCorner(g,m)
+ glazing(g,m,8.60,-1,-5.463,-3.18,.584,-4.931)
+ box(.327,2.447,.021,-5.684,1.225,8.262,m.wood)
+ for(let j=0;j<7;j++)box(.325,.015,.314,-5.684,.04+j*.381,8.425,m.wood)
+ box(.019,2.422,.331,-5.847,1.217,8.424,m.wood)
+ for(const s of [-1,1]) drape(g,m,-4.293+s*.613,8.455,1.221,2.395,9,true)
+ box(3.66,.052,.022,-4.028,.026,8.586,m.wood)
+ headwall(g,m,5.744,8.251,6.705,1.8)
+ box(.012,.084,.167,-5.794,1.034,5.68,m.flute,.004)
+ for(const i of [-1,0,1])box(.005,.074,.05,-5.786,1.034,5.68+i*.054,m.seam)
+ rects.push(bed(g,m,6.705,1.8))
+ chair(g,m,-5.056,5.162,1)
+ // Low nightstand between the left edge of the mattress and the display column.
+ box(.426,.414,.401,-5.572,.215,7.945,m.darkWood,.012)
+ box(.441,.024,.412,-5.569,.431,7.945,m.oiled,.006)
+ for(const y of [.126,.320])box(.018,.19,.389,-5.353,y,7.945,m.wood,.003)
+ rects.push([-5.82,-5.34,7.739,8.153])
+ pegboard(g,m)
+ rects.push([-5.86,-2.19,4.04,4.166],[-5.86,-5.80,4.16,8.60],[-5.86,-2.19,8.395,8.71],[-2.19,-2.10,4.9,8.60],
+  [-5.86,-5.306,4.16,5.744],[-5.86,-5.497,8.245,8.60],[-5.31,-3.511,4.16,4.67],[-3.511,pegEnd,4.16,4.496],[-5.309,-4.798,4.891,5.431])
+}
+export function buildBedrooms(m){
+ const p=palette(m), rects=[], upper=[]
+ secondary(wrap(m.group,0,0,0,0,'一层 · 阳台侧次卧'),p,rects)
+ kitchenBedroom(wrap(m.group,0,0,0,0,'一层 · 厨房侧卧室'),p,rects)
+ const master=wrap(m.group,0,0,0,2.95,'二层 · 主卧')
+ if(typeof suite==='function')suite(master,p,upper)
+ if(typeof enSuite==='function')enSuite(wrap(m.group,0,0,0,2.95,'二层 · 主卫'),p,upper)
+ return {rects,upper}
+}
+
+// The arched borrowed light opens into the stair void. Across the passage a
+// second, inverted pane screens the nightstand. Each is cut through its own wall.
+function landingPane(g,m,x,z,w,inverted){
+ const a=wrap(g,x,z,0,0,inverted?'床侧下圆压花屏':'楼梯间拱形借光窗')
+ const {box}=kit(a),r=inverted?.395:.391,b=inverted?.535:.757,t=inverted?2.429:2.217
+ const offset=inverted?.202:0
+ function contour(k,Shape){
+  const q=new Shape(),rr=r-k
+  if(inverted){
+   q.moveTo(offset-rr,t-k);q.lineTo(offset-rr,b+r);q.absarc(offset,b+r,rr,PI,TAU,false)
+   q.lineTo(offset+rr,t-k);q.closePath()
+  }else{
+   q.moveTo(rr,b+k);q.lineTo(rr,t-r);q.absarc(0,t-r,rr,0,PI,false)
+   q.lineTo(-rr,b+k);q.closePath()
+  }
+  return q
+ }
+ function slab(shape,depth,mat){
+  const geo=new T.ExtrudeGeometry(shape,{depth,curveSegments:25,bevelEnabled:true,bevelThickness:.0018,bevelSize:.0018,bevelSegments:2})
+  const p=add(a,geo,mat,0,0,-depth/2)
+  p.userData.large=true
+ }
+ const sh=new T.Shape(),h=2.452
+ sh.moveTo(-w/2,0);sh.lineTo(w/2,0);sh.lineTo(w/2,h);sh.lineTo(-w/2,h);sh.closePath()
+ sh.holes.push(contour(0,T.Path));slab(sh,inverted?.123:.112,m.wall)
+ const border=inverted?.016:.029
+ const rim=contour(0,T.Shape);rim.holes.push(contour(border,T.Path))
+ slab(rim,inverted?.125:.126,inverted?m.trim:m.darkWood)
+ const bead=contour(border,T.Shape);bead.holes.push(contour(border+.006,T.Path))
+ slab(bead,.041,inverted?m.pale:m.wood)
+ // Irregular pebbled mouldings. Use the same tint as the milky white and
+ // walnut frames respectively, with short-range changes in gloss and relief.
+ const rgen=randomSeq(1381),c=ctx(256,256)
+ const pic=c.createImageData(256,256),grid=32,points=[]
+ for(let j=0;j<grid*grid;j++)points.push([rgen()*.8+.1,rgen()*.8+.1])
+ for(let y=0;y<256;y++)for(let x=0;x<256;x++){
+  const u=x/8,v=y/8
+  let d1=9,d2=9
+  for(let j=Math.floor(v)-1;j<=Math.floor(v)+1;j++)for(let i=Math.floor(u)-1;i<=Math.floor(u)+1;i++){
+   const p=points[((j+grid)%grid)*grid+(i+grid)%grid]
+   const dist=(u-i-p[0])**2+(v-j-p[1])**2
+   if(dist<d1){d2=d1;d1=dist}else if(dist<d2)d2=dist
+  }
+  const h=.34+.48*(1-Math.exp(-6*(d2-d1)))+.18*rgen()
+  const off=4*(x+256*y)
+  pic.data[off]=pic.data[off+1]=pic.data[off+2]=Math.floor(h*255);pic.data[off+3]=255
+ }
+ c.putImageData(pic,0,0)
+ const frost=tex(c);frost.wrapS=frost.wrapT=T.RepeatWrapping;frost.repeat.set(3.8,3.8)
+ const mat=std(inverted?0xd2cac1:0xa99f95,.185,.25,{map:frost,bumpMap:frost,bumpScale:.004,transparent:true,opacity:.813,depthWrite:false,side:T.DoubleSide,envMapIntensity:1.92})
+ const pane=add(a,new T.ShapeGeometry(contour(border+.004,T.Shape),36),mat)
+ pane.name=inverted?'床边压花玻璃':'梯间压花玻璃'
+ box(w,.054,inverted?.136:.13,0,.027,0,m.wood)
+}
+// Hinged separately from the baked walls. A visible, closed panel is at angle
+// zero. It swings into the bedroom, stopping before the handle hits the glass.
+export function addLandingDoor(root,m){
+ const leaf=wrap(root,-3.31,.943,0,2.95,'主卧房门')
+ const {box,cyl}=kit(leaf)
+ const paint=std(0xf9f6ec,.49),edge=std(0xd5cfc0,.53)
+ const black=std(0x222123,.37,.56),oak=m.darkWood.clone()
+ oak.color.setHex(0x774131)
+ box(.044,2.222,.825,.027,1.122,-.4125,paint,.003)
+ box(.017,.146,.003,.027,1.011,-.825,black,.001)
+ box(.015,.023,.006,.027,1.035,-.828,edge,.002)
+ for(const s of [-1,1]){
+  const face=.027+s*.022
+  for(let j=0;j<10;j++){
+   const z=-.789+.0116*j
+   for(const [y,h] of [[.392,.76],[1.764,.936]])box(.0017,h,.0023,face+s*.00045,y,z,edge)
+  }
+  cyl(.018,.018,.026,face+s*.013,.126,-.646,black,20).rotation.z=half
+  box(.0015,2.216,.0035,face,1.122,-.795,edge,.0004)
+  for(const [y,r] of [[1.041,.027],[.947,.023]]){
+   cyl(r,r,.008,face+s*.004,y,-.753,black,36).rotation.z=half
+  }
+  cyl(.011,.012,.049,face+s*.03,1.041,-.753,black,28).rotation.z=half
+  cyl(.011,.011,.016,face+s*.053,1.041,-.748,black,28).rotation.x=half
+  cyl(.012,.016,.113,face+s*.053,1.041,-.687,oak,32).rotation.x=half
+  cyl(.015,.016,.004,face+s*.053,1.041,-.631,black,32).rotation.x=half
+  box(.008,.006,.022,face+s*.011,.947,-.753,s<0?black:edge,.002)
+ }
+ for(const y of [.19,1.813,2.046])box(.004,.099,.053,.004,y,-.024,black,.001)
+ leaf.visible=false
+ return leaf
+}
+function landing(g,m,rects){
+ const {box,cyl,shadow}=kit(g)
+ // 全览 77–83 秒。顶步先到平台，向左穿过卧室门，正对抽屉柜。
+ // The new master jamb continues the inner string wall; the far side is a
+ // closed wall backed by a wardrobe rather than the old straight-ahead door.
+ box(1.104,2.71,.095,-2.742,1.355,-.0245,m.wall)
+ box(.93,.053,.014,-2.715,.0265,.03,m.wood)
+ box(.014,.053,1.049,-2.204,.0265,.554,m.wood)
+ const jamb=-3.2365,lo=.095,hi=.971,mid=(lo+hi)/2
+ box(.113,2.71,.074,jamb,1.355,.059,m.wall)
+ box(.113,2.71,.109,jamb,1.355,1.0255,m.wall)
+ box(.113,.453,.876,jamb,2.4835,mid,m.wall)
+ for(const z of [lo,hi])box(.146,2.264,.038,jamb,1.132,z,m.trim,.003)
+ box(.146,.038,.912,jamb,2.26,mid,m.trim,.003)
+ for(const y of [.19,1.813,2.046]){
+  box(.062,.103,.004,-3.278,y,hi-.021,m.frame,.002)
+  cyl(.007,.007,.105,-3.31,y,hi-.028,m.frame,16)
+ }
+ box(.056,.106,.005,jamb,1.031,lo+.021,m.frame,.002)
+ box(.022,.042,.004,jamb,1.031,lo+.024,m.flute,.001)
+ for(const y of [.992,1.07])cyl(.003,.003,.003,jamb,y,lo+.024,m.flute,12).rotation.x=half
+ // Short white cheek, switch and thermostat immediately to the right on entry.
+ box(.026,2.456,.155,-3.305,1.228,.006,m.trim,.002)
+ box(.022,.109,.101,-3.328,1.306,.001,m.trim,.004)
+ box(.025,.119,.103,-3.328,1.439,.001,m.pale,.004)
+ box(.008,.061,.078,-3.341,1.454,.001,m.frame)
+ for(let i=-1;i<=1;i++)box(.007,.012,.017,-3.342,1.401,.001+.025*i,m.flute)
+ // Window between bedroom and stairwell, its own walnut frame and low outlet.
+ landingPane(g,m,-3.748,1.020,.909,false)
+ box(.908,.258,.117,-3.748,2.581,1.02,m.wall)
+ box(.088,.087,.009,-4.018,.292,.957,m.trim,.003)
+ cyl(.014,.014,.019,-4.017,.292,.946,m.frame).rotation.x=half
+ // Bathroom opening is right of the arch as seen from inside the bedroom.
+ for(const [a,b] of [[-5.86,-5.298],[-4.457,-4.203]])box(b-a,2.71,.12,(a+b)/2,1.355,1.02,m.wall)
+ box(.841,.452,.12,-4.8775,2.484,1.02,m.wall)
+ for(const x of [-5.298,-4.457])box(.037,2.265,.143,x,1.1325,1.02,m.trim,.003)
+ box(.876,.039,.143,-4.8775,2.261,1.02,m.trim,.002)
+ for(const [a,b] of [[-5.86,-5.319],[-4.436,-4.203]])box(b-a,.054,.014,(a+b)/2,.027,.953,m.wood)
+ // Separate panel on the near side of the passage. It ends before the open
+ // route from the bedroom door. The rounded slot is next to the free edge.
+ landingPane(g,m,-5.118,-.076,1.48,true)
+ box(.065,2.43,.032,-5.746,1.215,-.15,m.trim,.003)
+ box(1.48,.256,.124,-5.118,2.58,-.076,m.trim)
+ box(2.548,.189,1.16,-4.585,2.5435,.383,m.trim)
+ box(2.552,.258,.094,-4.584,2.58,-.236,m.trim)
+ box(2.265,.12,.012,-4.578,2.539,-.288,m.frame)
+ for(let i=0;i<7;i++)box(2.27,.008,.014,-4.578,2.483+.018*i,-.297,m.trim)
+ box(1.105,.133,1.059,-2.742,2.634,.551,m.trim)
+ for(const x of [-4.118,-5.396]) {
+  cyl(.043,.043,.012,x,2.444,.363,m.frame,28)
+  cyl(.029,.029,.009,x,2.439,.363,m.flute,28)
+ }
+ // Fitted dresser. The narrow face frame touches both returns of the niche.
+ const cz=.472
+ box(.38,.849,.963,-5.665,.439,cz,m.darkWood,.002)
+ for(const y of [.021,.877])box(.427,.016,.969,-5.646,y,cz,m.oiled,.002)
+ for(const s of [-1,1])box(.417,.84,.015,-5.651,.449,cz+s*.477,m.oiled,.0015)
+ box(.411,.013,.95,-5.651,.0065,cz,m.darkWood)
+ for(let j=0;j<3;j++){
+  const y=.169+.280*j
+  box(.028,.015,.953,-5.44,y-.139,cz,m.wood,.0015)
+  for(const s of [-1,1]){
+   box(.02,.275,.464,-5.452,y,cz+.234*s,m.oiled,.0015)
+   box(.018,.265,.014,-5.436,y,cz+.1*s,m.wood,.002)
+   box(.013,.263,.018,-5.425,y,cz+.1*s,m.wood,.003)
+  }
+ }
+ shadow(-5.626,.476,.937,1.27,.31)
+ rects.push([-5.86,-4.372,-.144,-.009],[-5.86,-5.423,-.009,.962],
+  [-5.86,-5.298,.95,1.09],[-4.457,-3.18,.95,1.08],[-3.31,-3.18,-.071,.115],
+  [-3.19,-2.19,-.072,.031],[-3.321,-3.18,.95,1.08])
+}
+function suite(g,m,rects){
+ const {box}=kit(g)
+ floor(g,m,-4.68,1.08);ceiling(g,m,-4.68,.96,-5.617,-2.661,-1)
+ for(const x of [-5.92,-2.13])box(.12,2.712,5.64,x,1.356,-1.86,m.wall)
+ for(const x of [-5.85,-2.20]) box(.019,.052,5.64,x,.026,-1.86,m.wood)
+ landing(g,m,rects)
+ // Walnut desk cut into the headboard run, warm pin-tucked bed and split wardrobe.
+ const z=-1.575,d=2.0
+ headwall(g,m,-2.669,-.113,z,d)
+ rects.push(bed(g,m,z,d,true))
+ box(.419,.445,.345,-5.534,.235,-.323,m.darkWood,.016)
+ box(.427,.026,.352,-5.534,.456,-.323,m.oiled,.007)
+ box(.012,.137,.33,-5.323,.368,-.323,m.wood,.003)
+ desk(g,m,-5.86,-3.474,1.61,1,'window')
+ box(.249,2.417,.143,-5.731,1.2085,-4.350,m.trim)
+ wardrobe(g,m,-2.19,-1.046,1.91,4,PI)
+ wardrobe(g,m,-2.19,-3.404,1.892,4,PI)
+ // Fit the open shelving between the two wardrobe ends.
+ const nicheZ=(-2.001-2.458)/2, span=.457, clear=span-2*.017
+ box(.192,2.427,clear,-2.294,1.218,nicheZ,m.wood)
+ for(const s of [-1,1])box(.512,2.433,.017,-2.446,1.217,nicheZ+s*(span-.017)/2,m.wood)
+ for(let i=0;i<5;i++)box(.306,.016,clear,-2.543,.79+.388*i,nicheZ,m.wood)
+ box(.024,.767,clear-.003,-2.686,.396,nicheZ,m.wall)
+ box(.024,.487,clear-.003,-2.686,2.153,nicheZ,m.wall)
+ box(.494,.013,span,-2.437,2.4475,nicheZ,m.wall)
+ glazing(g,m,-4.68,1,-5.274,-2.705,.132,-4.683)
+ box(3.666,.052,.027,-4.024,.026,-4.666,m.wood)
+ box(3.134,.143,.295,-4.046,2.365,-4.423,m.trim)
+ box(2.913,.014,.017,-4.057,2.298,-4.458,m.alloy)
+ for(const s of [-1,1]){
+  drape(g,m,-4.025+1.316*s,-4.470,.252,2.277,5)
+  drape(g,m,-4.025+1.146*s,-4.528,.16,2.277,4,true)
+ }
+ rects.push([-6,-5.856,-4.69,1.08],[-2.19,-2.09,-4.69,1.08],[-5.86,-2.19,-4.79,-4.399],
+ [-5.86,-5.305,-4.463,-2.666],[-2.7,-2.19,-4.36,-.09],[-5.86,-5.303,-.51,-.112])
+}
+
+import {Reflector} from 'three/addons/objects/Reflector.js'
+function enSuite(g,m,rects){
+ const {box,cyl,plane,shadow}=kit(g)
+ const tile=std(0xd3cec7,.45),grout=std(0xaba8a4,.55)
+ const glass=std(0xaac2c8,.094,.16,{opacity:.18,transparent:true,side:T.DoubleSide,depthWrite:false,envMapIntensity:1.66})
+ const chrome=std(0xc9c9c7,.17,.9,{envMapIntensity:1.45})
+ const porcelain=std(0xfffdfa,.23,.02),silver=std(0xeeeae3,.28,.21)
+ const disc=(x,y,z,r,d,mat=chrome)=>{
+  const a=cyl(r,r,d,x,y,z,mat,24)
+  a.rotation.x=half;return a
+ }
+ // Tile joints follow the floor widths, with an independent threshold at the door.
+ box(1.65,.055,2.96,-5.035,-.031,2.56,grout)
+ for(let i=0;i<2;i++)for(let j=0;j<4;j++)box(.824,.013,.739,-5.4475+i*.825,-.005,1.45+.74*j,tile)
+ box(.844,.016,.128,-4.8775,.008,1.078,m.stone)
+ box(1.65,.15,2.96,-5.035,2.525,2.56,m.trim)
+ box(.107,2.46,2.96,-4.25,1.23,2.56,tile)
+ box(.912,2.46,.11,-4.758,1.23,4.095,tile)
+ box(.736,2.46,.109,-5.527,1.23,4.095,tile)
+ box(.14,2.46,1.092,-5.93,1.23,1.626,tile)
+ box(.14,2.46,.905,-5.93,1.23,3.588,tile)
+ box(.14,.956,.966,-5.93,.478,2.654,tile)
+ box(.14,.239,.965,-5.93,2.34,2.654,tile)
+ box(.176,.023,.982,-5.916,.956,2.654,porcelain,.004)
+ for(const z of [2.197,3.112])box(.065,1.25,.052,-5.938,1.589,z,m.frame)
+ for(const y of [.985,2.19])box(.065,.048,.947,-5.938,y,2.655,m.frame)
+ box(.036,.137,.023,-5.898,1.491,3.067,m.frame)
+ box(.303,.022,1.042,-5.04,2.433,2.755,m.trim,.002)
+ box(.261,.008,.989,-5.04,2.416,2.755,m.led)
+ for(const z of [2.128,3.295])box(1.564,.004,.002,-5.08,2.447,z,grout)
+ // Partially retracted quadrant shower enclosure, with separate runners and pulls.
+ const sx=-5.853,sz=4.035,r=.851
+ const sector=(radius,height,y,a,b,mat)=>{
+   const p=new T.CylinderGeometry(radius,radius,height,48,1,true,a,b-a)
+   return add(g,p,mat,sx,y,sz)
+ }
+ const rail=silver.clone();rail.side=T.DoubleSide
+ for(const y of [.04,2.113]){
+   sector(r+.012,.043,y,half,PI,rail);sector(r-.013,.043,y,half,PI,rail)
+   const flange=new T.RingGeometry(r-.013,r+.012,36,1,0,half)
+   add(g,flange,rail,sx,y+.021,sz).rotation.x=-half
+ }
+ const point=(angle,rad=r)=>[sx+Math.sin(angle)*rad,sz+Math.cos(angle)*rad]
+ for(const [a,b,q] of [[half,2.01,r],[2.007,2.166,r-.017],[2.667,2.817,r-.017],[2.81,PI,r]]){
+   sector(q,2.045,1.077,a,b,glass)
+   for(const v of [a,b]){
+    const [x,z]=point(v,q)
+    box(.019,2.052,.022,x,1.076,z,rail,.003).rotation.y=v
+   }
+ }
+ for(const v of [2.139,2.696]){
+  const [x,z]=point(v,r+.04)
+  cyl(.011,.011,.394,x,1.104,z,silver,16)
+  const [xx,zz]=point(v,r+.014)
+  for(const y of [.913,1.294])box(.019,.019,.069,xx,y,zz,silver,.004).rotation.y=v
+ }
+ const x=-5.435
+ box(.112,.004,.11,-5.615,.005,3.833,m.frame)
+ box(.089,.005,.09,-5.615,.007,3.833,grout)
+ disc(x,1.09,4.018,.087,.031)
+ disc(x,1.09,3.984,.024,.054)
+ cyl(.008,.008,.108,x,1.041,3.972,chrome,14)
+ disc(x,2.078,4.018,.038,.036)
+ path(g,[[x,2.078,4.015],[x,2.078,3.696],[x,2.068,3.675],[x,2.016,3.675]],.012,chrome)
+ cyl(.124,.133,.018,x,2.007,3.675,chrome,36)
+ cyl(.117,.117,.004,x,1.996,3.675,m.frame,36)
+ disc(x-.091,1.674,4.014,.022,.043)
+ disc(x-.091,1.788,3.963,.051,.028).rotation.x=1.315
+ path(g,[[x-.091,1.786,3.963],[x-.091,1.286,3.89],[x-.042,.744,3.895],[x+.096,.757,3.93],[x+.088,1.041,3.98]],.006,chrome)
+ // One-piece toilet facing into the room, with an oval front.
+ const capsule=(x0,x1,z,w,y,d,mat)=>{
+  const s=new T.Shape()
+  s.moveTo(x0,z-w);s.lineTo(x1,z-w);s.absarc(x1,z,w,-half,half,false)
+  s.lineTo(x0,z+w);s.closePath()
+  const shape=new T.ExtrudeGeometry(s,{depth:d,bevelSize:.01,bevelThickness:.008,bevelSegments:3,curveSegments:22})
+  add(g,shape,mat,0,y+d,0).rotation.x=half
+ }
+ capsule(-5.816,-5.38,2.581,.157,.014,.271,porcelain)
+ capsule(-5.824,-5.334,2.581,.181,.297,.135,porcelain)
+ capsule(-5.819,-5.335,2.581,.176,.445,.015,m.frame)
+ capsule(-5.682,-5.334,2.581,.18,.476,.022,porcelain)
+ box(.137,.047,.373,-5.759,.483,2.581,m.frame,.019)
+ box(.051,.004,.091,-5.751,.51,2.645,silver,.002)
+ shadow(-5.488,2.581,.996,.628,.36,.005)
+ // Walnut vanity and white glazed basin next to the curved shower.
+ const vx=-4.657
+ box(.678,.402,.49,vx,.449,3.788,m.wood,.007)
+ for(const y of [.391,.644])box(.662,.235,.026,vx,y,3.536,m.darkWood,.003)
+ for(const xx of [-4.986,-4.328])box(.015,.244,.474,xx,.693,3.789,m.darkWood)
+ shadow(vx,3.648,1.135,.968,.52,.006)
+ const sh=new T.Shape()
+ sh.moveTo(-.341,-.263);sh.lineTo(.341,-.263);sh.lineTo(.341,.263);sh.lineTo(-.341,.263);sh.closePath()
+ const contour=new T.Path()
+ contour.moveTo(-.226,-.168);contour.lineTo(.226,-.168)
+ contour.quadraticCurveTo(.281,-.168,.281,-.113);contour.lineTo(.281,.113)
+ contour.quadraticCurveTo(.281,.168,.226,.168);contour.lineTo(-.226,.168)
+ contour.quadraticCurveTo(-.281,.168,-.281,.113);contour.lineTo(-.281,-.113)
+ contour.quadraticCurveTo(-.281,-.168,-.226,-.168);contour.closePath()
+ sh.holes.push(contour)
+ const top=new T.ExtrudeGeometry(sh,{depth:.054,bevelThickness:.004,bevelSize:.004,bevelSegments:2,curveSegments:7})
+ add(g,top,porcelain,vx,.862,3.769).rotation.x=half
+ const loop=contour.getPoints(9),pos=[],idx=[]
+ for(const [j,[h,k]]of [[.862,1],[.821,.985],[.759,.92],[.742,.835],[.737,0]].entries()){
+  for(let i=0;i<loop.length;i++){
+   pos.push(loop[i].x*k,h,loop[i].y*k)
+   if(i&&j){
+    const v=j*loop.length+i,b=v-loop.length
+    idx.push(b-1,b,v,v,v-1,b-1)
+   }
+  }
+ }
+ const bowl=new T.BufferGeometry(); bowl.setAttribute('position',new T.Float32BufferAttribute(pos,3));bowl.setIndex(idx);bowl.computeVertexNormals()
+ const glaze=porcelain.clone();glaze.side=T.DoubleSide
+ add(g,bowl,glaze,vx,0,3.769)
+ cyl(.027,.027,.006,vx,.744,3.769,chrome,18)
+ for(const xx of [vx,vx+.116])disc(xx,1.099,4.017,.032,.043)
+ path(g,[[vx,1.099,4.018],[vx,1.099,3.835],[vx,1.096,3.798],[vx,1.054,3.784]],.012,chrome)
+ disc(vx+.116,1.099,3.982,.021,.045)
+ cyl(.007,.007,.079,vx+.116,1.06,3.968,chrome,12)
+ box(.676,1.041,.058,vx,1.853,4.004,grout)
+ const mirror=new Reflector(new T.PlaneGeometry(.674,1.039),{color:0xb4b6b9,textureWidth:344,textureHeight:488,clipBias:.003,multisample:0})
+ mirror.name='二楼盥洗镜';mirror.rotation.y=PI;mirror.position.set(vx,1.853,3.972)
+ const reflect=mirror.onBeforeRender
+ mirror.onBeforeRender=function(renderer,scene,camera){
+  if(renderer.getRenderTarget()||camera.position.y<2.95||camera.position.z<.1||camera.position.x> -3.54)return
+  reflect.call(this,renderer,scene,camera)
+ }
+ g.add(mirror)
+ rects.push([-5.928,-5.855,1.08,4.04],[-4.305,-4.21,1.08,4.04],[-5.86,-4.21,4.04,4.12],
+ [-5.86,-5.151,2.388,2.766],[-5.86,-5.,3.18,4.04],[-5.,-4.30,3.499,4.04])
+}

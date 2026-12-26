@@ -1,0 +1,57 @@
+# 居所漫游 · 模型 3.3
+
+场景采用米制，Y 轴朝上，Z 轴正向通向厨房。实拍与旧平面图有出入时，以实拍空间关系为准。模型用于查看尺度和动线，不能用于施工放样。
+
+| 部位 | 建模值 | 依据 |
+| --- | --- | --- |
+| 阳台胡桃木桌 | 1.20 × 0.80 m | 业主提供长宽，桌高 0.745 m 为估计值 |
+| 一楼两床 | 床垫宽 1.80 m | 业主提供 |
+| 二楼主卧 | 床垫宽 2.00 m | 业主提供 |
+| 餐厅旁卧室 | 窗侧外扩约 0.65 m，床垫侧边至帘线约 0.85 m | 实拍估计 |
+| 阳台侧卧室 | 窗部向洗衣区延伸约 0.40 m | 实拍估计，与洗衣区共享边界 |
+| 二楼主卧 | 窗侧外扩约 0.78 m，床垫侧边至窗帘位置约 1.90 m | 实拍估计 |
+| 冰箱旁窗垛 | 转角凸出柜面约 0.22 m，转角至玻璃约 0.80 m | 实拍估计，保留白墙和深窗洞 |
+| 厨房 | 水槽台面 0.901 m，灶台台面 0.811 m | 实拍估计，高差 0.09 m |
+
+床边距离按床垫外沿与窗帘基准线的平面距离计，未扣除床头柜和桌子。模型内各床长度均暂取 2 m。
+
+## 本地构建
+
+使用 Node.js 20 以上版本。以下命令从 model 目录运行。
+
+```bash
+npm ci
+node bake/test.js
+npm run build
+```
+
+输出为 web/index.html。测试从两层分别搜索 18 个导航点，检查三张床、桌面、柜门、厨房和窗外视差。Android 使用的打包入口位于仓库根目录，运行 `python tools/prepare.py --model` 即可更新内置页面，保留对照页。
+
+## 改动空间后
+
+`src/bedrooms.js`、`src/laundry.js` 和 `src/kitchen.js` 处理外窗和房间。同步检查 `src/travel.js` 的碰撞边界、`src/light.js` 的镜面反射和 `bake` 内灯光位置。楼梯及过厅还涉及 `src/stairs.js`、`src/room.js` 和 `src/main.js` 的楼层显示逻辑。
+
+几何或材质有变化时，使用 Linux、G++、OpenMP 和 Embree 4 重新计算。若头文件位于系统默认路径，可省略环境变量。
+
+```bash
+bash bake/check-stairs.sh
+bash bake/compute.sh 80 36
+```
+
+楼梯检查向 23 个机位的各个方向发射射线，忽略已知外窗。移动外窗后需复核 `bake/check-stairs.cpp` 中的窗洞边界。重新计算会更新 `src/maps/room.gz`，并导出 Blender 输入文件。只做静态图时也可以执行 `RENDER=1 node bake/bundle.js` 导出当前几何。
+
+## 生成工程和精渲
+
+使用 Blender 4.3、Cycles 和 FFmpeg。支持 Blender 内置的 Open Image Denoise，也可将 oidnDenoise 放入 PATH。以下示例导出工程，重绘阳台桌、水槽和沙发。
+
+```bash
+blender -b --python-exit-code 1 -P bake/cycles.py -- --save --views ''
+blender -b --python-exit-code 1 -P bake/cycles.py -- --views table,sink,sofa --samples 16 --sizes 1080
+for id in table sink sofa; do bash bake/install-still.sh "$id" "$id"; done
+```
+
+完整机位见 `bake/cycles.py`，精渲列表见 `build.js`。工程保存在 `study/cycles/Residence.blend`。导出图片后还需重新打包 Android 页面。
+
+## 素材
+
+Three.js 与 fflate 的 MIT 许可随页面打包。纹理包括 Poly Haven 的 CC0 素材 [Wood Floor](https://polyhaven.com/a/wood_floor)、[Smoked Walnut Veneer](https://polyhaven.com/a/smoked_walnut_veneer) 和 [Brown Leather](https://polyhaven.com/a/brown_leather)。仓库不包含原始室内照片、视频或原户型图。部分窗景可辨认周边建筑。
