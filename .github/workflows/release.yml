@@ -1,0 +1,99 @@
+name: Homewalk Android
+on:
+  workflow_dispatch:
+  push:
+    tags: ['v*.*.*']
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Select version and Android SDK
+        run: |
+          set -eu
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+            echo "VERSION=${GITHUB_REF_NAME#v}" >> "$GITHUB_ENV"
+          else
+            echo "VERSION=1.0.0-dev.$GITHUB_RUN_NUMBER" >> "$GITHUB_ENV"
+          fi
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0"
+      - name: Load optional signing configuration
+        env:
+          B64: ${{ secrets.KEYSTORE_B64 }}
+          STORE: ${{ secrets.KEYSTORE_PASS }}
+          ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY: ${{ secrets.KEY_PASS }}
+        run: |
+          set -eu
+          if [[ -z "$B64$STORE$ALIAS$KEY" ]]; then
+            echo "SIGNED=false" >> "$GITHUB_ENV"
+            echo "No signing credentials. This build is for validation only." >> "$GITHUB_STEP_SUMMARY"
+          else
+            [[ -n "$B64" && -n "$STORE" && -n "$ALIAS" && -n "$KEY" ]]
+            umask 077
+            printf '%s' "$B64" | base64 --decode > "$RUNNER_TEMP/release.jks"
+            echo "KEYSTORE_PATH=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
+            echo "SIGNED=true" >> "$GITHUB_ENV"
+          fi
+      - name: Build and lint
+        env:
+          KEYSTORE_PASS: ${{ secrets.KEYSTORE_PASS }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.KEY_PASS }}
+        run: ./gradlew --no-daemon :app:assembleRelease :app:lintRelease -PversionName="$VERSION" -PversionCode="$GITHUB_RUN_NUMBER"
+      - name: Remove temporary key
+        if: always()
+        run: rm -f "$RUNNER_TEMP/release.jks"
+      - name: Verify bundled content and certificate
+        run: |
+          set -eu
+          apk=app/build/outputs/apk/release/app-release
+          name="homewalk-android-v$VERSION"
+          if [[ "$SIGNED" == true ]]; then
+            apk="$apk.apk"
+            "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs "$apk" > cert.txt
+            grep -F 'certificate SHA-256 digest: 3cfea04ddf7c0a8471760b5d6356b20417bcaa5692cc1f2a8f477dab3b8ea18f' cert.txt
+          else
+            apk="$apk-unsigned.apk"
+            name="$name-unsigned"
+          fi
+          python3 tools/check_apk.py "$apk"
+          mkdir output
+          cp "$apk" "output/$name.apk"
+          cd output
+          sha256sum "$name.apk" > "$name.apk.sha256"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: homewalk-${{ env.VERSION }}-signed-${{ env.SIGNED }}
+          path: output/
+          retention-days: 7
+    outputs:
+      signed: ${{ env.SIGNED }}
+      version: ${{ env.VERSION }}
+  publish:
+    needs: package
+    if: github.ref_type == 'tag' && needs.package.outputs.signed == 'true' && github.event.repository.private
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: homewalk-${{ needs.package.outputs.version }}-signed-true
+          path: output
+      - name: Create a private release without overwriting existing assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" output/* --repo "$GITHUB_REPOSITORY" --verify-tag --title "居所漫游 $GITHUB_REF_NAME" --generate-notes

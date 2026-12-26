@@ -26,3 +26,9 @@ python tools/release.py 1.0.1 2 "D:\HomewalkKeys\homewalk-release.jks" "D:\Homew
 ## 离线资源
 
 主页面和对照页位于 `app/src/main/assets/site/`。WebViewAssetLoader 在本机拦截虚拟 HTTPS 地址，同时兼容构建时自动解压的 HTML 和 gzip 资源。禁用外部跳转、网络和本地文件访问。若替换同格式的网页导出文件，运行 `python tools/prepare.py 导出目录` 导入 index.gz 与 compare.gz。导入后请检查菜单、对照页、横竖屏、系统返回键以及断网冷启动。
+
+## GitHub Actions
+
+手动运行工作流会生成构建产物。推送 vX.Y.Z 标签时，仅在私有仓库已配置完整签名且证书与首发一致时自动创建 Release。未配置签名时只检查并生成带 unsigned 标记的未签名包，不能直接安装。首版由本地签名并上传。
+
+可选的 Actions Secrets 为 KEYSTORE_B64（原始 JKS 的 Base64）、KEYSTORE_PASS、KEY_ALIAS（homewalk）、KEY_PASS。默认建议继续本地签名，密钥不进 Git。CI 使用工作流运行序号作为 versionCode，切换发布方式前请确认序号高于上个已分发版本，必要时先手动运行工作流。
