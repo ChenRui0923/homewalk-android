@@ -1,0 +1,216 @@
+package com.mopi.homewalk;
+
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.ActivityNotFoundException;
+import android.content.Context;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.net.Uri;
+import android.os.Build;
+import android.provider.Settings;
+import android.widget.Toast;
+
+import androidx.core.content.FileProvider;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.io.BufferedInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.InputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.nio.charset.StandardCharsets;
+
+/**
+ * 启动时查 GitHub Releases 的 latest，比版本号，下载后拉起系统安装器。
+ * 只依赖 BuildConfig.GH_REPO，不持有任何令牌——所以要求仓库（或分发仓库）是公开的。
+ */
+final class Updater {
+
+    private static final String API = "https://api.github.com/repos/" + BuildConfig.GH_REPO + "/releases/latest";
+    private static final String PREF = "updater";
+    private static final String LAST_CHECK = "last_check";
+    private static final String SKIPPED = "skipped_version";
+    private static final long CHECK_INTERVAL_MS = 6L * 60L * 60L * 1000L;
+
+    private Updater() {
+    }
+
+    static void check(Activity activity) {
+        if (!BuildConfig.GH_REPO.contains("/")) {
+            return;
+        }
+        SharedPreferences prefs = prefs(activity);
+        long now = System.currentTimeMillis();
+        if (now - prefs.getLong(LAST_CHECK, 0L) < CHECK_INTERVAL_MS) {
+            return;
+        }
+        prefs.edit().putLong(LAST_CHECK, now).apply();
+
+        final String skipped = prefs.getString(SKIPPED, "");
+        new Thread(() -> {
+            try {
+                JSONObject release = new JSONObject(get(API));
+                String version = release.optString("tag_name", "").replaceFirst("^[vV]", "").trim();
+                if (version.isEmpty() || compare(version, BuildConfig.VERSION_NAME) <= 0) {
+                    return;
+                }
+                if (version.equals(skipped)) {
+                    return;
+                }
+                JSONArray assets = release.optJSONArray("assets");
+                if (assets == null) {
+                    return;
+                }
+                String url = null;
+                String name = "居所漫游.apk";
+                for (int i = 0; i < assets.length(); i++) {
+                    JSONObject asset = assets.getJSONObject(i);
+                    String assetName = asset.optString("name", "");
+                    if (assetName.endsWith(".apk")) {
+                        url = asset.optString("browser_download_url", "");
+                        name = assetName;
+                        break;
+                    }
+                }
+                if (url == null || url.isEmpty()) {
+                    return;
+                }
+                final String downloadUrl = url;
+                activity.runOnUiThread(() -> prompt(activity, version, downloadUrl));
+            } catch (Exception ignored) {
+                // 无网络、仓库私有、没有 Release：一律静默，不打扰打开页面的用户
+            }
+        }, "update-check").start();
+    }
+
+    private static void prompt(Activity activity, String version, String url) {
+        if (activity.isFinishing() || activity.isDestroyed()) {
+            return;
+        }
+        new AlertDialog.Builder(activity)
+                .setTitle("有新版可用")
+                .setMessage("当前 " + BuildConfig.VERSION_NAME + "，最新 " + version + "。")
+                .setPositiveButton("下载并安装", (d, w) -> download(activity, url))
+                .setNeutralButton("跳过这个版本", (d, w) -> prefs(activity).edit().putString(SKIPPED, version).apply())
+                .setNegativeButton("稍后", null)
+                .show();
+    }
+
+    private static void download(Activity activity, String url) {
+        AlertDialog progress = new AlertDialog.Builder(activity)
+                .setTitle("正在下载更新")
+                .setMessage("完成后会弹出系统安装界面")
+                .setCancelable(false)
+                .create();
+        progress.show();
+        new Thread(() -> {
+            File target = new File(activity.getCacheDir(), "update.apk");
+            try {
+                HttpURLConnection connection = (HttpURLConnection) new URL(url).openConnection();
+                connection.setInstanceFollowRedirects(true);
+                connection.setRequestProperty("User-Agent", "homewalk-updater");
+                connection.setConnectTimeout(20_000);
+                connection.setReadTimeout(60_000);
+                try (InputStream in = new BufferedInputStream(connection.getInputStream());
+                     FileOutputStream out = new FileOutputStream(target)) {
+                    byte[] buffer = new byte[65536];
+                    int n;
+                    while ((n = in.read(buffer)) > 0) {
+                        out.write(buffer, 0, n);
+                    }
+                }
+                if (target.length() < 1024) {
+                    throw new IllegalStateException("downloaded file too small");
+                }
+                activity.runOnUiThread(() -> {
+                    dismiss(progress);
+                    install(activity, target);
+                });
+            } catch (Exception e) {
+                activity.runOnUiThread(() -> {
+                    dismiss(progress);
+                    Toast.makeText(activity, "下载失败，请稍后重试", Toast.LENGTH_LONG).show();
+                });
+            }
+        }, "update-download").start();
+    }
+
+    private static void install(Activity activity, File apk) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
+                && !activity.getPackageManager().canRequestPackageInstalls()) {
+            Toast.makeText(activity, "请先允许安装未知应用，返回后会自动继续", Toast.LENGTH_LONG).show();
+            try {
+                activity.startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                        Uri.parse("package:" + activity.getPackageName())));
+            } catch (ActivityNotFoundException ignored) {
+                Toast.makeText(activity, "请到系统设置里允许安装未知应用", Toast.LENGTH_LONG).show();
+            }
+            return;
+        }
+        Uri uri = FileProvider.getUriForFile(activity, activity.getPackageName() + ".files", apk);
+        Intent intent = new Intent(Intent.ACTION_VIEW)
+                .setDataAndType(uri, "application/vnd.android.package-archive")
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+        try {
+            activity.startActivity(intent);
+        } catch (ActivityNotFoundException e) {
+            Toast.makeText(activity, "无法启动安装器", Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private static void dismiss(AlertDialog dialog) {
+        try {
+            dialog.dismiss();
+        } catch (Exception ignored) {
+        }
+    }
+
+    private static SharedPreferences prefs(Context context) {
+        return context.getSharedPreferences(PREF, Context.MODE_PRIVATE);
+    }
+
+    private static String get(String url) throws Exception {
+        HttpURLConnection connection = (HttpURLConnection) new URL(url).openConnection();
+        connection.setRequestProperty("Accept", "application/vnd.github+json");
+        connection.setRequestProperty("User-Agent", "homewalk-updater");
+        connection.setConnectTimeout(15_000);
+        connection.setReadTimeout(15_000);
+        try (InputStream in = connection.getInputStream()) {
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            byte[] buffer = new byte[8192];
+            int n;
+            while ((n = in.read(buffer)) > 0) {
+                out.write(buffer, 0, n);
+            }
+            return new String(out.toByteArray(), StandardCharsets.UTF_8);
+        }
+    }
+
+    /** 按 . - 分段比较，非数字段忽略，用来比较 1.0.3 与 1.0.0-dev.12 这类版本。 */
+    private static int compare(String left, String right) {
+        String[] a = left.split("[.-]");
+        String[] b = right.split("[.-]");
+        int length = Math.max(a.length, b.length);
+        for (int i = 0; i < length; i++) {
+            int x = i < a.length ? number(a[i]) : 0;
+            int y = i < b.length ? number(b[i]) : 0;
+            if (x != y) {
+                return x > y ? 1 : -1;
+            }
+        }
+        return 0;
+    }
+
+    private static int number(String text) {
+        try {
+            return Integer.parseInt(text.replaceAll("[^0-9].*$", ""));
+        } catch (NumberFormatException e) {
+            return 0;
+        }
+    }
+}
