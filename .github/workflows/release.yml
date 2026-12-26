@@ -46,6 +46,12 @@ jobs:
             printf '%s' "$B64" | base64 --decode > "$RUNNER_TEMP/release.jks"
             echo "KEYSTORE_PATH=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
             echo "SIGNED=true" >> "$GITHUB_ENV"
+            # 趁 keystore 还在，取出签名证书指纹（后面 Remove temporary key 会删掉文件）
+            signer=$("$JAVA_HOME/bin/keytool" -exportcert -rfc -keystore "$RUNNER_TEMP/release.jks" \
+              -storepass "$STORE" -alias "$ALIAS" \
+              | openssl x509 -noout -fingerprint -sha256 | cut -d= -f2 | tr -d ':' | tr 'A-F' 'a-f')
+            echo "SIGNER_CERT=$signer" >> "$GITHUB_ENV"
+            echo "Signer cert SHA-256: $signer" >> "$GITHUB_STEP_SUMMARY"
           fi
       - name: Build and lint
         env:
@@ -57,9 +63,6 @@ jobs:
         if: always()
         run: rm -f "$RUNNER_TEMP/release.jks"
       - name: Verify bundled content and certificate
-        env:
-          KEYSTORE_PASS: ${{ secrets.KEYSTORE_PASS }}
-          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
         run: |
           set -eu
           apk=app/build/outputs/apk/release/app-release
@@ -68,15 +71,8 @@ jobs:
             apk="$apk.apk"
             "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs "$apk" > cert.txt
             # 与 Secrets 里那把 key 的实际证书比对，换 key 时不用改这个文件。
-            # keytool -list 的文本会随 locale 变化，改用导出 PEM + openssl 取指纹
-            alias_clean=$(printf '%s' "$KEY_ALIAS" | tr -d '\r\n')
-            pass_clean=$(printf '%s' "$KEYSTORE_PASS" | tr -d '\r\n')
-            "$JAVA_HOME/bin/keytool" -exportcert -rfc -keystore "$KEYSTORE_PATH" \
-              -storepass "$pass_clean" -alias "$alias_clean" > cert.pem
-            expected=$(openssl x509 -in cert.pem -noout -fingerprint -sha256 \
-              | cut -d= -f2 | tr -d ':' | tr 'A-F' 'a-f')
+            expected="$SIGNER_CERT"
             actual=$(awk -F': ' '/certificate SHA-256 digest/ {print $2; exit}' cert.txt)
-            echo "alias        : $alias_clean"
             echo "keystore cert: $expected"
             echo "apk cert     : $actual"
             [[ -n "$expected" && "$expected" == "$actual" ]] || { echo "证书指纹不一致"; exit 1; }
