@@ -7,6 +7,7 @@ import android.os.Build;
 import android.os.Bundle;
 import android.view.View;
 import android.view.WindowInsets;
+import android.webkit.JavascriptInterface;
 import android.webkit.RenderProcessGoneDetail;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
@@ -15,6 +16,8 @@ import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.FrameLayout;
 import androidx.webkit.WebViewAssetLoader;
+
+import org.json.JSONObject;
 
 public final class MainActivity extends Activity {
     private FrameLayout frame;
@@ -77,13 +80,46 @@ public final class MainActivity extends Activity {
             @Override public void onReceivedError(WebView w, WebResourceRequest r, android.webkit.WebResourceError e) {
                 if (r.isForMainFrame()) failure();
             }
+            @Override public void onPageFinished(WebView w, String url) {
+                injectUpdateEntry(w);
+            }
             @Override public boolean onRenderProcessGone(WebView w, RenderProcessGoneDetail detail) {
                 if (web == w) { closeWeb(); failure(); }
                 return true;
             }
         });
+        web.addJavascriptInterface(new UpdateBridge(), "HomewalkApp");
         frame.addView(web, new FrameLayout.LayoutParams(-1,-1));
         web.loadUrl(SiteHandler.HOME);
+    }
+
+    /** 网页里的「检查更新」按钮通过这个桥调回原生。 */
+    private final class UpdateBridge {
+        @JavascriptInterface
+        public void checkUpdate() {
+            runOnUiThread(() -> {
+                if (!isFinishing() && !isDestroyed()) Updater.check(MainActivity.this, true);
+            });
+        }
+    }
+
+    /** 在网页自带的「漫游说明」弹窗末尾追加一栏：当前版本 + 检查更新按钮。 */
+    private void injectUpdateEntry(WebView target) {
+        String version = JSONObject.quote(BuildConfig.VERSION_NAME);
+        String js = "(function(){"
+            + "var d=document.getElementById('help');"
+            + "if(!d||document.getElementById('hwUpdate'))return;"
+            + "var s=document.createElement('div');s.id='hwUpdate';"
+            + "s.innerHTML='<h3>应用更新</h3><p>当前版本 '+"
+            + version
+            + "+'。启动时自动检查，也可以手动检查。</p>"
+            + "<div class=\"formFoot\"><button id=\"hwCheckUpdate\">检查更新</button></div>';"
+            + "d.appendChild(s);"
+            + "var b=document.getElementById('hwCheckUpdate');"
+            + "b.addEventListener('click',function(){"
+            + "if(window.HomewalkApp&&window.HomewalkApp.checkUpdate)window.HomewalkApp.checkUpdate();});"
+            + "})()";
+        target.evaluateJavascript(js, null);
     }
     private void failure() {
         if (isFinishing() || isDestroyed()) return;
@@ -102,7 +138,7 @@ public final class MainActivity extends Activity {
                 if (current.canGoBack()) current.goBack(); else finish();
             });
     }
-    @Override protected void onResume() {super.onResume(); if (web != null) web.onResume();}
+    @Override protected void onResume() {super.onResume(); if (web != null) web.onResume(); Updater.resumeInstall(this);}
     @Override protected void onPause() {if (web != null) web.onPause(); super.onPause();}
     private void closeWeb() {
         if (web != null) {frame.removeView(web); web.destroy(); web = null;}

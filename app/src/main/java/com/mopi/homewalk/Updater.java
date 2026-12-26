@@ -26,7 +26,8 @@ import java.net.URL;
 import java.nio.charset.StandardCharsets;
 
 /**
- * 启动时查 GitHub Releases 的 latest，比版本号，下载后拉起系统安装器。
+ * 查 GitHub Releases 的 latest，比版本号，下载后拉起系统安装器。
+ * 启动时静默检查（6 小时一次），也可以在"漫游说明"里手动检查。
  * 只依赖 BuildConfig.GH_REPO，不持有任何令牌——所以要求仓库（或分发仓库）是公开的。
  */
 final class Updater {
@@ -35,70 +36,113 @@ final class Updater {
     private static final String PREF = "updater";
     private static final String LAST_CHECK = "last_check";
     private static final String SKIPPED = "skipped_version";
+    private static final String PENDING_APK = "pending_apk";
     private static final long CHECK_INTERVAL_MS = 6L * 60L * 60L * 1000L;
+    private static boolean checking;
 
     private Updater() {
     }
 
+    /** 启动时的静默检查：失败不打扰，命中了才弹窗。 */
     static void check(Activity activity) {
+        check(activity, false);
+    }
+
+    /** manual=true 时跳过 6 小时节流和"跳过这个版本"，并且一定给出结果提示。 */
+    static void check(Activity activity, boolean manual) {
         if (!BuildConfig.GH_REPO.contains("/")) {
             return;
         }
         SharedPreferences prefs = prefs(activity);
-        long now = System.currentTimeMillis();
-        if (now - prefs.getLong(LAST_CHECK, 0L) < CHECK_INTERVAL_MS) {
-            return;
+        synchronized (Updater.class) {
+            if (checking) {
+                if (manual) {
+                    toast(activity, "正在检查更新，请稍候");
+                }
+                return;
+            }
+            long now = System.currentTimeMillis();
+            if (!manual && now - prefs.getLong(LAST_CHECK, 0L) < CHECK_INTERVAL_MS) {
+                return;
+            }
+            prefs.edit().putLong(LAST_CHECK, now).apply();
+            checking = true;
         }
-        prefs.edit().putLong(LAST_CHECK, now).apply();
-
+        if (manual) {
+            toast(activity, "正在检查更新…");
+        }
         final String skipped = prefs.getString(SKIPPED, "");
         new Thread(() -> {
             try {
                 JSONObject release = new JSONObject(get(API));
                 String version = release.optString("tag_name", "").replaceFirst("^[vV]", "").trim();
                 if (version.isEmpty() || compare(version, BuildConfig.VERSION_NAME) <= 0) {
+                    if (manual) {
+                        ui(activity, () -> latest(activity));
+                    }
                     return;
                 }
-                if (version.equals(skipped)) {
+                if (!manual && version.equals(skipped)) {
                     return;
                 }
                 JSONArray assets = release.optJSONArray("assets");
-                if (assets == null) {
-                    return;
-                }
                 String url = null;
                 String name = "居所漫游.apk";
-                for (int i = 0; i < assets.length(); i++) {
-                    JSONObject asset = assets.getJSONObject(i);
-                    String assetName = asset.optString("name", "");
-                    if (assetName.endsWith(".apk")) {
-                        url = asset.optString("browser_download_url", "");
-                        name = assetName;
-                        break;
+                if (assets != null) {
+                    for (int i = 0; i < assets.length(); i++) {
+                        JSONObject asset = assets.getJSONObject(i);
+                        String assetName = asset.optString("name", "");
+                        if (assetName.endsWith(".apk")) {
+                            url = asset.optString("browser_download_url", "");
+                            name = assetName;
+                            break;
+                        }
                     }
                 }
                 if (url == null || url.isEmpty()) {
+                    if (manual) {
+                        ui(activity, () -> toast(activity, "最新版本还没有可下载的安装包"));
+                    }
                     return;
                 }
                 final String downloadUrl = url;
-                activity.runOnUiThread(() -> prompt(activity, version, downloadUrl));
-            } catch (Exception ignored) {
-                // 无网络、仓库私有、没有 Release：一律静默，不打扰打开页面的用户
+                ui(activity, () -> prompt(activity, version, downloadUrl, manual));
+            } catch (Exception e) {
+                // 自动检查：无网络、仓库私有、没有 Release，一律静默，不打扰打开页面的用户
+                if (manual) {
+                    ui(activity, () -> toast(activity, "检查更新失败，请检查网络后重试"));
+                }
+            } finally {
+                synchronized (Updater.class) {
+                    checking = false;
+                }
             }
         }, "update-check").start();
     }
 
-    private static void prompt(Activity activity, String version, String url) {
+    private static void latest(Activity activity) {
+        new AlertDialog.Builder(activity)
+                .setTitle("已是最新版本")
+                .setMessage("当前版本 " + BuildConfig.VERSION_NAME + "，已经是最新版。")
+                .setPositiveButton("好", null)
+                .show();
+    }
+
+    private static void prompt(Activity activity, String version, String url, boolean manual) {
         if (activity.isFinishing() || activity.isDestroyed()) {
             return;
         }
-        new AlertDialog.Builder(activity)
+        AlertDialog.Builder builder = new AlertDialog.Builder(activity)
                 .setTitle("有新版可用")
                 .setMessage("当前 " + BuildConfig.VERSION_NAME + "，最新 " + version + "。")
-                .setPositiveButton("下载并安装", (d, w) -> download(activity, url))
-                .setNeutralButton("跳过这个版本", (d, w) -> prefs(activity).edit().putString(SKIPPED, version).apply())
-                .setNegativeButton("稍后", null)
-                .show();
+                .setPositiveButton("下载并安装", (d, w) -> download(activity, url));
+        if (manual) {
+            builder.setNegativeButton("取消", null);
+        } else {
+            builder.setNeutralButton("跳过这个版本", (d, w) -> prefs(activity).edit().putString(SKIPPED, version).apply())
+                    .setNegativeButton("稍后", null);
+        }
+        builder.show();
     }
 
     private static void download(Activity activity, String url) {
@@ -116,12 +160,29 @@ final class Updater {
                 connection.setRequestProperty("User-Agent", "homewalk-updater");
                 connection.setConnectTimeout(20_000);
                 connection.setReadTimeout(60_000);
+                final long total = connection.getContentLengthLong();
                 try (InputStream in = new BufferedInputStream(connection.getInputStream());
                      FileOutputStream out = new FileOutputStream(target)) {
                     byte[] buffer = new byte[65536];
                     int n;
+                    long read = 0;
+                    int shown = -1;
                     while ((n = in.read(buffer)) > 0) {
                         out.write(buffer, 0, n);
+                        read += n;
+                        if (total > 0) {
+                            int pct = (int) (read * 100 / total);
+                            if (pct / 5 != shown) {
+                                shown = pct / 5;
+                                final int text = pct;
+                                activity.runOnUiThread(() -> {
+                                    try {
+                                        progress.setMessage("已完成 " + text + "%");
+                                    } catch (Exception ignored) {
+                                    }
+                                });
+                            }
+                        }
                     }
                 }
                 if (target.length() < 1024) {
@@ -134,7 +195,7 @@ final class Updater {
             } catch (Exception e) {
                 activity.runOnUiThread(() -> {
                     dismiss(progress);
-                    Toast.makeText(activity, "下载失败，请稍后重试", Toast.LENGTH_LONG).show();
+                    toast(activity, "下载失败，请稍后重试");
                 });
             }
         }, "update-download").start();
@@ -143,12 +204,14 @@ final class Updater {
     private static void install(Activity activity, File apk) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
                 && !activity.getPackageManager().canRequestPackageInstalls()) {
-            Toast.makeText(activity, "请先允许安装未知应用，返回后会自动继续", Toast.LENGTH_LONG).show();
+            // 记住安装包位置：用户去设置里允许"安装未知应用"回来之后，onResume 会自动接着装
+            prefs(activity).edit().putString(PENDING_APK, apk.getAbsolutePath()).apply();
+            toast(activity, "请先允许安装未知应用，返回后会自动继续");
             try {
                 activity.startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
                         Uri.parse("package:" + activity.getPackageName())));
             } catch (ActivityNotFoundException ignored) {
-                Toast.makeText(activity, "请到系统设置里允许安装未知应用", Toast.LENGTH_LONG).show();
+                toast(activity, "请到系统设置里允许安装未知应用");
             }
             return;
         }
@@ -158,9 +221,40 @@ final class Updater {
                 .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
         try {
             activity.startActivity(intent);
+            prefs(activity).edit().remove(PENDING_APK).apply();
         } catch (ActivityNotFoundException e) {
-            Toast.makeText(activity, "无法启动安装器", Toast.LENGTH_LONG).show();
+            toast(activity, "无法启动安装器");
         }
+    }
+
+    /** 从"允许安装未知应用"设置页返回后，继续安装刚才下载的包。 */
+    static void resumeInstall(Activity activity) {
+        String path = prefs(activity).getString(PENDING_APK, "");
+        if (path.isEmpty()) {
+            return;
+        }
+        File apk = new File(path);
+        if (!apk.isFile()) {
+            prefs(activity).edit().remove(PENDING_APK).apply();
+            return;
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
+                && !activity.getPackageManager().canRequestPackageInstalls()) {
+            return;
+        }
+        install(activity, apk);
+    }
+
+    private static void ui(Activity activity, Runnable action) {
+        activity.runOnUiThread(() -> {
+            if (!activity.isFinishing() && !activity.isDestroyed()) {
+                action.run();
+            }
+        });
+    }
+
+    private static void toast(Activity activity, String text) {
+        Toast.makeText(activity, text, Toast.LENGTH_SHORT).show();
     }
 
     private static void dismiss(AlertDialog dialog) {
