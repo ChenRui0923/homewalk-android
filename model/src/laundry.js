@@ -1,10 +1,14 @@
 import * as THREE from 'three'
 
 
+// One partition shared by both rooms. Both finish planes stop at the wall.
+// The laundry face must stay flush for the full length of the machine aisle.
+export const partition=Object.freeze({laundry:-2.36,room:-2.222,lo:-5.035,hi:-3.19,sill:.727,head:2.315,split:-4.344})
+
 // 003456_021 末尾。沿 -X 进入，左边为内窗，右边为外窗。尺寸按画面估算。
 export function buildLaundry({group, box, wall, frame, stone, sky, shadow}) {
   const start = group.children.length
-  const back = -5.85, entry = -2.0375, left = -2.36, right = -3.90, height = 2.53
+  const back = -5.85, entry = -2.0375, left = partition.laundry, right = -3.90, height = 2.53
   const midZ = (left + right) / 2
   const mat = (color, roughness=.6, metalness=0) =>
     new THREE.MeshStandardMaterial({color, roughness, metalness})
@@ -34,7 +38,8 @@ export function buildLaundry({group, box, wall, frame, stone, sky, shadow}) {
   }
 
   // 木地板在入口齐平过渡为浅色砖，无门槛。
-  slab(back,entry,-.045,-.004,right,left,grout)
+  // Continue the bedding layer into the reveals beneath the perimeter joints.
+  slab(back-.025,entry+.025,-.045,-.004,right-.026,left+.026,grout)
   const step = (entry - back) / 5
   for(let i=0; i<5; ++i) for(const dz of [-.385,.385])
     box(step-.0017,.008,.7683,back+(i+.5)*step,-.004,midZ+dz,tile)
@@ -53,7 +58,7 @@ export function buildLaundry({group, box, wall, frame, stone, sky, shadow}) {
   for(const x of [-2.629,-2.611]) box(.003,.008,.002,x,.385,left-.013,reveal)
 
   function windowWall(interior, x0, x1, sill, head, split) {
-    const z = interior ? -2.65 : right, sign = interior ? 1 : -1
+    const z = interior ? left : right, sign = interior ? 1 : -1
     const z0 = Math.min(z, z+.11*sign), z1 = z0+.11
     if(!interior)slab(back,x0,0,height,z0,z1,wall)
     if(!interior)slab(x1,entry,0,height,z0,z1,wall)
@@ -62,7 +67,8 @@ export function buildLaundry({group, box, wall, frame, stone, sky, shadow}) {
     const width=x1-x0, h=head-sill, x=(x0+x1)/2, y=(head+sill)/2
     if(!interior)box(width+.01,.022,.151,x,sill,z+.035*sign,stone,.002)
     for(const post of [x0+.023,split,x1-.023]) box(.046,h,.065,post,y,z+.054*sign,frame)
-    for(const rail of [sill+.022,head-.022]) box(width,.044,.065,x,rail,z+.054*sign,frame)
+    for(const rail of [sill+.022,head-.022]) for(const [l,r] of [[x0+.046,split-.023],[split+.023,x1-.046]])
+      box(r-l,.044,.065,(l+r)/2,rail,z+.054*sign,frame)
     box(.025,h-.07,.04,split-.035,y,z+.013*sign,frame)
     box(.023,.136,.038,split-.042,1.29,z-.018*sign,frame,.006)
     if(interior) {
@@ -73,7 +79,7 @@ export function buildLaundry({group, box, wall, frame, stone, sky, shadow}) {
       // Shared deep exterior plane provides parallax.
     }
   }
-  windowWall(true, -5.035,-3.19,.727,2.315,-4.344)
+  windowWall(true, partition.lo,partition.hi,partition.sill,partition.head,partition.split)
   windowWall(false,-5.123,-2.178,.172,2.445,-4.352)
 
   // 柜门接缝、侧封板与水槽上方的留空隔板。

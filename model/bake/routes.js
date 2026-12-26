@@ -1,3 +1,4 @@
+import {checkSurfaces} from './check-surfaces.js'
 import {checkFit} from './check-fit.js'
 import {checkKitchen} from './check-kitchen.js'
 import {checkPanels} from "./check-panels.js"
@@ -40,3 +41,4 @@ checkKitchen(flat,valid)
 checkView(flat)
 checkPanels(flat)
 checkFit(flat,list,valid)
+checkSurfaces(flat,valid,list)

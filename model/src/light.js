@@ -17,10 +17,10 @@ function polished(mat){
    bool north=wp.z>3.6;
    bool bedroom=wp.x< -2.15;
    bool kitchen=north && !bedroom;
-   float wZ=kitchen?8.056:(north?8.654:(upper?-4.734:(bedroom?-2.596:-3.82)));
+   float wZ=kitchen?8.056:(north?9.024:(upper?-4.734:(bedroom?-2.306:-3.82)));
    float reach=(wZ-wp.z)/(rw.z+0.0001);
    vec3 hit=wp+rw*max(0.,reach);
-   float axis=bedroom?-4.1:0.;
+   float axis=bedroom?(north?-4.22:-4.1):0.;
    float centerY=upper?4.19:(north?1.48:1.25);
    float halfHeight=north?.86:1.08;
    float blur=.16+min(1.7,abs(reach)*.177);
@@ -51,6 +51,16 @@ export function shade(flat){
   const m=o.material,g=o.geometry,p=g.attributes.position,c=g.attributes.color,color=new Float32Array(p.count*3)
   const wood=m.map?.name==='oak',cabinet=m.map?.name==='veneer'
   if(wood)polished(m)
+  // MSAA can extrapolate the depth of an almost edge-on panel past an
+  // opaque wall. Use slope bias for room and cabinet panels only. No
+  // constant depth shift on head-on surfaces, flooring or glass.
+  if(g.type==='BoxGeometry'&&!wood){
+   const {width,height,depth}=g.parameters
+   if(Math.max(width,height,depth)>.45){
+    m.polygonOffset=true
+    m.polygonOffsetFactor=1
+   }
+  }
   for(let i=0;i<p.count;i++,k+=4){
    const ao=match?raw[k+3]/255:.88
    const indirect=.055+.25*ao**1.65

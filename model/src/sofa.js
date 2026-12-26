@@ -12,13 +12,30 @@ function leatherGrain() {
   const size = 128
   const pixels = new Uint8Array(size * size * 4)
   let seed = 413
-  for (let i = 0; i < pixels.length; i += 4) {
-    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0
-    const value = 100 + (seed >>> 26)
-    pixels.set([value, value, value, 255], i)
+  // Tileable low-contrast mottling, from broad dyed patches down to pores.
+  // Store linear reflectance, so mip levels keep the colour stable at distance.
+  const field = new Float32Array(size*size)
+  for (let n = 8, strength = .17; n <= size; n *= 2, strength *= .71) {
+    const values = range(n*n, () => {
+      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0
+      return strength * (seed / 2147483648 - 1)
+    })
+    const at = (x,y) => values[(y % n)*n + (x % n)]
+    const ease = t => t*t*(3-2*t)
+    const mix = (a,b,t) => a + t*(b-a)
+    for (let j = 0; j < size; ++j) for (let i = 0; i < size; ++i) {
+      const x = i*n/size, y = j*n/size, u = Math.floor(x), v = Math.floor(y)
+      const f = ease(x-u)
+      field[j*size+i] += mix(mix(at(u,v),at(u+1,v),f),mix(at(u,v+1),at(u+1,v+1),f),ease(y-v))
+    }
   }
+  field.forEach((f,i) => {
+    const value = Math.round(255*clamp(.72 + f))
+    pixels.set([value,value,value,255],i*4)
+  })
   const map = new THREE.DataTexture(pixels, size, size)
   map.wrapS = map.wrapT = THREE.RepeatWrapping
+  map.repeat.set(.27, .27)
   map.generateMipmaps = true
   map.minFilter = THREE.LinearMipMapLinearFilter
   map.magFilter = THREE.LinearFilter
@@ -32,7 +49,7 @@ function cuts(lo, hi, count, detail) {
     .filter(v => !detail.some(d => Math.abs(d - v) < 0.0015)), ...detail].sort((a, b) => a - b)
 }
 
-function skin(name, xs, angles, profile, material, welt) {
+function skin(name, xs, angles, profile, material, welt, side = 1) {
   const xyz = [], colors = [], uv = [], indices = []
   const rows = angles.length
   const endpoints = []
@@ -40,13 +57,16 @@ function skin(name, xs, angles, profile, material, welt) {
     const ring = []
     for (let j = 0; j < rows; ++j) {
       const [x, y, z, tone] = profile(xs[i], angles[j])
-      xyz.push(x, y, z)
+      xyz.push(x, y, side*z)
       colors.push(tone, tone, tone)
       uv.push(x * 6, angles[j] * 8 / TAU)
-      if (i === 0 || i === xs.length - 1) ring.push(new THREE.Vector3(x, y, z))
+      if (i === 0 || i === xs.length - 1) ring.push(new THREE.Vector3(x, y, side*z))
       if (i && j) {
         const a = (i - 1) * rows + j - 1, b = a + rows
-        indices.push(a, b, a+1, b, b+1, a+1)
+        // Bake reflections into the vertices. Batching removes object transforms
+        // and cannot correct winding for a single mirrored part afterwards.
+        if (side < 0) indices.push(a, a+1, b, b, a+1, b+1)
+        else indices.push(a, b, a+1, b, b+1, a+1)
       }
     }
     if (ring.length) endpoints.push(ring.slice(0, -1))
@@ -80,13 +100,15 @@ function skin(name, xs, angles, profile, material, welt) {
   }
   const mesh = new THREE.Mesh(geom, material)
   mesh.name = name
+  const pieces = new THREE.Group()
+  pieces.add(mesh)
   endpoints.forEach(ring => {
     const curve = new THREE.CatmullRomCurve3(ring, true)
     const trim = new THREE.Mesh(new THREE.TubeGeometry(curve, 64, .0026, 5, true), welt)
     trim.name = '包边'
-    mesh.add(trim)
+    pieces.add(trim)
   })
-  return mesh
+  return pieces
 }
 
 function easeEnd(distance, radius) {
@@ -159,14 +181,15 @@ function rolledArm(side, leather, welt) {
     const end = easeEnd(distance, .05)
     const tuck = gauss(x / .006)
     const fold = Math.sin(9 * t + side + 20 * x) * gauss(distance / .043)
-    const scale = 1 - .15 * end - .045 * tuck + .108 * fold
-    const ripple = (.0005 + .004 * gauss(distance / .083)) * Math.cos(99 * x + 4 * t + side + 2 * Math.sin(33 * x + 3 * t))
-    return [x, .48 + (y - .48) * scale + ripple + .029*gauss((x+.19)/.35), z * scale + ripple,
+    const scale = 1 - .15 * end - .045 * tuck + .054 * fold
+    const ripple = (.0005 + .0029 * gauss(distance / .083)) * Math.cos(99 * x + 4 * t + side + 2 * Math.sin(33 * x + 3 * t))
+    // Pleats around the outer roll turn onto the front panel.
+    const turn = .011 * gauss((x-.43)/.053) * Math.sin(4*t+side) * gauss((y-.52)/.09)
+    return [x+turn, .48 + (y - .48) * scale + ripple + .029*gauss((x+.19)/.35), z * scale + ripple,
       (.95 - .58 * tuck + .07 * fold) * (.64 + .36 * clamp((y - .35) * 6))]
   }
-  const mesh = skin('翻卷扶手', xs, angles, profile, leather, welt)
+  const mesh = skin('翻卷扶手', xs, angles, profile, leather, welt, side)
   mesh.rotation.y = -Math.PI/2
-  mesh.scale.z = side
   mesh.position.set(side * 1.275, 0, .008)
   return mesh
 }
@@ -174,40 +197,64 @@ function rolledArm(side, leather, welt) {
 export function createSofa() {
   const group = new THREE.Group()
   group.name = '深棕双联皮沙发'
+  const grain = leatherGrain()
   const leather = new THREE.MeshPhysicalMaterial({
-    name:'油蜡牛皮',color:0x784934,roughness:.292,vertexColors:true,
-    clearcoat:.35,clearcoatRoughness:.225,envMapIntensity:1.19
+    name:'油蜡牛皮',color:0x865942,map:grain,roughness:.25,vertexColors:true,
+    clearcoat:.38,clearcoatRoughness:.169,envMapIntensity:.96
   })
   // A grazing highlight from the real balcony opening follows the leather
   // normals. The response depends on the viewer and the folds of each panel.
   leather.onBeforeCompile=shader=>{
     shader.vertexShader='varying vec3 hideWorld;\n'+shader.vertexShader.replace('#include <project_vertex>',
       '#include <project_vertex>\nhideWorld=(modelMatrix*vec4(transformed,1.)).xyz;')
-    shader.fragmentShader='varying vec3 hideWorld;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',`
+    shader.fragmentShader='varying vec3 hideWorld;\n'+shader.fragmentShader
+      .replace('#include <roughnessmap_fragment>', `
+       #include <roughnessmap_fragment>
+       roughnessFactor += (.72 - sampledDiffuseColor.r)*.22;
+      `)
+      .replace('#include <opaque_fragment>', `
       vec3 V=normalize(cameraPosition-hideWorld);
       vec3 N=inverseTransformDirection(normal,viewMatrix);
       vec3 R=reflect(-V,N);
       vec2 hit=hideWorld.xy+R.xy*((hideWorld.z+3.874)/max(.05,-R.z));
-      vec2 lobe=1.-smoothstep(vec2(.81,.46),vec2(2.05,1.87),abs(hit-vec2(-.04,1.32)));
-      float wax=.044+.19*pow(1.-max(dot(V,N),.0),3.);
-      outgoingLight+=vec3(.88,.94,1.)*wax*lobe.x*lobe.y*smoothstep(.0,.58,-R.z);
+      float spread = 1.45*roughnessFactor * max(1., (hideWorld.z+3.874));
+      vec2 d = abs(hit-vec2(-.04,1.39))-vec2(1.38,1.06);
+      vec2 lobe=1.-smoothstep(vec2(-spread),vec2(spread),d);
+      float wax=.245+.41*pow(1.-saturate(dot(V,N)),3.);
+      float visible=smoothstep(.07,.6,vColor.g);
+      outgoingLight+=vec3(.88,.94,1.)*wax*lobe.x*lobe.y*smoothstep(.0,.58,-R.z)*visible;
       #include <opaque_fragment>`)
   }
   const welt = new THREE.MeshStandardMaterial({color: 0x4e2b1b, roughness: .39})
-  const apron = new THREE.MeshStandardMaterial({color: 0x744532, roughness: .38})
-  const metal = new THREE.MeshStandardMaterial({color: 0x242320, metalness: .72, roughness: .29})
+  const apron = new THREE.MeshStandardMaterial({color:0x805339, map:grain, roughness:.33})
+  // The camera sees the top of the rails through narrow folds. Suppress
+  // room-environment reflections where the seat physically covers the rail.
+  apron.onBeforeCompile = shader => {
+    shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', `
+     #ifdef USE_COLOR
+       outgoingLight *= .19+.81*smoothstep(.06,.39,vColor.g);
+     #endif
+     #include <opaque_fragment>`)
+  }
+  const metal = new THREE.MeshStandardMaterial({color: 0x303031, metalness: .41, roughness: .34})
   function part(name, material, w, h, d, radius, x, y, z) {
     const mesh = new THREE.Mesh(new RoundedBoxGeometry(w, h, d, 1, radius), material)
+    if (material === apron) {
+      const uv = mesh.geometry.attributes.uv
+      for (let i=0; i<uv.count; ++i) uv.setXY(i, uv.getX(i)*6*Math.max(w,d), uv.getY(i)*6*h)
+    }
     mesh.name = name
     mesh.position.set(x,y,z)
     group.add(mesh)
   }
   part('后框', welt, 2.44, .631, .096, .035, 0, .431, -.417)
   for (const s of [-1, 1]) {
-    group.add(cushion(true, s, leather, welt), cushion(false, s, leather, welt), rolledArm(s, leather, welt))
+    // Keep the piping as a sibling of the hide when material batches are built.
+    for (const pieces of [cushion(true, s, leather, welt), cushion(false, s, leather, welt), rolledArm(s, leather, welt)])
+      for (const piece of pieces.children.slice()) group.attach(piece)
     part('承托底框', apron, 1.303, .094, .886, .01, .656*s, .146, -.008)
     part('扶手外板', apron, .153, .398, .855, .022, 1.288*s, .301, -.012)
-    part('扶手立柱', metal, .048, .491, .048, .023, 1.324*s, .2455, .438)
+    part('扶手立柱', metal, .048, .519, .048, .023, 1.324*s, .2595, .434)
     part('外后脚', metal, .042, .156, .044, .008, 1.31*s, .078, -.394)
     for (const z of [-.376, .387]) part('中脚', metal, .03, .122, .036, .007, .089*s, .061, z)
   }

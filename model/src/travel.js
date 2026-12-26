@@ -31,7 +31,8 @@ export function walk(a,b,y,r,rects,upper){
   if(a< -5.86+r||a> -2.19-r||b< -4.68+r||b>4.04-r||inside(a,b,r,upper))return false
  }else{
   const bay=a>=kitchenBay.right+r&&a<=kitchenBay.left-r
-  const limit=bay?kitchenBay.origin+kitchenBay.back:(a< -2.19?8.60:7.93)
+  const recess=a>=-5.49+r && a<=-2.95-r
+  const limit=bay?kitchenBay.origin+kitchenBay.back:(a< -2.19?(recess?8.97:8.25):7.93)
   if(a< -5.86+r||a>4.44-r||b< -3.795+r||b>limit-r)return false
   if(a>2.0375-r&&(b<3.82+r||b>5.09-r))return false
   if(a< -2.04&&b>-.01&&b<1.08&&a> -2.19)return false

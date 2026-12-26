@@ -24,8 +24,8 @@
 
 ```bash
 git checkout main && git pull
-git tag v1.0.4
-git push origin v1.0.4
+git tag v1.0.5
+git push origin v1.0.5
 ```
 
 推送 `vX.Y.Z` 标签后，`Homewalk Android` 工作流会：

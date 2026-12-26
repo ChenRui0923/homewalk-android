@@ -19,42 +19,18 @@ export const walls=[
  [-5.86,2.04,-4.05,-3.80],[-5.86,-2.0,-2.36,-2.30],[-5.86,-5.17,-3.9,-2.36],
  [1.55,2.04,-3.90,-2.36]
 ]
-// The kitchen bedroom opens away from the water bar. The hinges sit on
-// the return of the stair wall. The leaf rests just short of the pegboard.
+// The concealed suite entry is represented open, with a flush lining only.
 function kitchenDoor(g,m){
  const door=new T.Group()
- door.name='餐厅旁卧室 · 平开白门'
+ door.name='餐厅旁卧室 · 隐形门洞'
  g.add(door)
- const {box,cyl}=kit(door)
- const stop=std(0xece8de,.52),iron=std(0x211f1e,.42,.59)
- const x=-2.198,z=4.19,height=2.33
+ const {box}=kit(door)
+ const height=2.33
  box(.1525,2.347,.12,-2.11375,1.1735,4.10,m.wall)
  for(const [side,jamb] of [[1,4.16],[-1,4.9]]){
    box(.172,height,.024,-2.114,height/2,jamb+side*.012,m.trim,.002)
-   box(.022,height,.009,-2.141,height/2,jamb+side*.0285,stop,.001)
-   box(.018,2.346,.042,-2.019,1.173,jamb+side*.003,m.trim,.002)
  }
  box(.172,.017,.74,-2.114,height+.0085,4.53,m.trim,.001)
- box(.022,.009,.674,-2.141,height-.0045,4.53,stop,.001)
- box(.018,.021,.784,-2.019,2.3565,4.53,m.trim,.002)
- box(.019,.137,.002,-2.17,1.031,4.875,iron,.0008)
- for(const y of [.238,1.205,2.094]){
-   box(.039,.116,.003,x+.021,y,z-.0045,iron,.001)
-   cyl(.007,.007,.119,x,y,z,iron,16)
-   for(const s of [-1,1])cyl(.0078,.0078,.004,x,y+s*.026,z,m.frame,16)
- }
- const leaf=new T.Group()
- leaf.position.set(x,0,z);leaf.rotation.y=.128;door.add(leaf)
- const {box:panel,cyl:knob}=kit(leaf)
- panel(.681,2.304,.042,-.3415,1.163,.021,m.trim,.0025)
- panel(.002,.143,.019,-.6825,1.032,.021,iron,.0008)
- for(const s of [-1,1]){
-   const face=.021+s*.021
-   knob(.029,.029,.009,-.616,1.042,face+s*.0045,iron,24).rotation.x=half
-   knob(.012,.012,.041,-.616,1.042,face+s*.029,iron,16).rotation.x=half
-   panel(.114,.022,.022,-.565,1.042,face+s*.051,m.darkWood,.005)
-   knob(.022,.022,.012,-.616,.95,face+s*.006,iron,24).rotation.x=half
- }
 }
 function passages(g,m){
  const {box,plane}=kit(g)
@@ -206,8 +182,7 @@ export function room(scene){
  const entrance=extra('入户玄关',buildEntry)
  const {rects:stairs}=extra('过厅',buildStairs)
  const {rects:bedrooms,upper}=extra('卧室',buildBedrooms)
- corners.push(...entrance,...bedrooms,[-2.20,-2.01,4.04,4.193],[-2.20,-2.01,4.867,4.9],
-  [-2.544,-2.19,4.16,4.277],[-2.882,-2.544,4.16,4.32],[-2.83,-2.70,4.32,4.374])
+ corners.push(...entrance,...bedrooms,[-2.20,-2.01,4.04,4.193],[-2.20,-2.01,4.867,4.9])
  const list={}
  for(const item of furniture){
   const g=new T.Group(),o=item.make()

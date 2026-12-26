@@ -1,3 +1,4 @@
+import {partition} from './laundry.js'
 // The two downstairs bedrooms are separate. The landing, patterned partition and
 // cabinet at the top of the stairs follow 全览 78–84s and 003443_628 8–17s.
 import * as T from 'three'
@@ -71,7 +72,7 @@ function bed(g,m,z,d,master=false,head0=-5.86){
  }
  box(2.096,.109,d+.083,-.009,.218,0,m.wood,.018)
  box(2.039,.051,d+.018,0,.28,0,m.frame,.008)
- box(scale,.254,d,0,.427,0,master?m.coal:m.milk,.044).name="床垫"
+ box(scale,.245,d,0,.4225,0,master?m.coal:m.milk,.044).name="床垫"
  quilt(b,1.98,d-.02,m,master)
  // Bed-head rail, padding and brass upholstery fasteners
  const x=-1.035
@@ -89,7 +90,7 @@ function bed(g,m,z,d,master=false,head0=-5.86){
   }
   geo.setAttribute('color',new T.Float32BufferAttribute(colors,3));geo.computeVertexNormals()
   const pad=m.leather.clone();pad.vertexColors=true
-  box(.103,.877,d+.075,x-.01,.706,0,m.leather,.035)
+  box(.086,.877,d+.075,x-.020,.706,0,m.leather,.035)
   add(b,geo,pad,x+.008,.706,0).rotation.y=half
  }else{
   for(const s of [-1,1]){
@@ -215,7 +216,7 @@ function ceiling(g,m,z0,z1,w0,w1,style){
   const z=zc+s*(d-deep)/2
   box(w1-w0,.255,deep,x,2.582,z,m.trim)
   const q=z-s*deep/2
-  box(w1-w0,.036,.026,x,2.47,q-s*.012,m.trim)
+  box(w1-w0-.050,.036,.026,x,2.47,q-s*.012,m.trim)
   box(w1-w0,.012,.01,x,2.492,q-s*.03,m.led)
  }
  const at=style===1?z0+.21:z1-.21
@@ -246,7 +247,8 @@ function glazing(g,m,z,sign,a,b,sill,split,interior=false){
  box(w,.395,.1079,x,2.5125,mid,m.wall)
  box(w+.02,.022,.159,x,sill,mid+sign*.024,m.stone,.002)
  for(const p of [a+.026,split,b-.026])box(.052,h,.061,p,y,mid,m.frame)
- for(const p of [sill+.027,2.292])box(w,.047,.061,x,p,mid,m.frame)
+ for(const p of [sill+.027,2.292])for(const [l,r] of [[a+.052,split-.026],[split+.026,b-.052]])
+  box(r-l,.047,.061,(l+r)/2,p,mid,m.frame)
  const c=(a+split)/2
  box(split-a-.078,.051,.056,c,1.01,mid,m.frame)
  for(let j=0;j<8;j++)box(split-a-.074,.02,.022,c,1.105+j*.144,mid+sign*.05,m.frame)
@@ -258,7 +260,7 @@ function doorway(g,m,a,b,z,x0=-5.86){
  const {box,cyl}=kit(g)
  for(const [l,r] of [[x0,a],[b,-2.19]])if(r-l>.001)box(r-l,2.71,.12,(l+r)/2,1.355,z-.06,m.wall)
  box(b-a,.46,.12,(a+b)/2,2.48,z-.06,m.wall)
- for(const x of [a,b])box(.032,2.26,.139,x,1.13,z-.06,m.trim,.0025)
+ for(const x of [a,b])box(.032,2.235,.139,x,1.1175,z-.06,m.trim,.0025)
  box(b-a+.031,.032,.139,(a+b)/2,2.251,z-.06,m.trim,.0025)
  // Door against the right cheek, including the recessed linear grip detail.
  const center=z-.128-(b-a-.042)*.5
@@ -271,40 +273,34 @@ function doorway(g,m,a,b,z,x0=-5.86){
  for(const y of [.172,1.818,2.058])box(.021,.104,.023,b-.029,y,z-.138,m.frame)
 }
 function secondary(g,m,rects){
- const {box,plane}=kit(g)
- // The shared window projects into the laundry only between the returns.
- floor(g,m,-2.142,1.08)
+ const {box}=kit(g)
+ const {room:z,laundry:back,lo:a,hi:b,sill,head}=partition
+ const mid=(a+b)/2, depth=z-back,center=(z+back)/2
+ floor(g,m,z,1.08)
  ceiling(g,m,-2.25,.96,-5.65,-2.69,0)
  box(.13,2.71,3.21,-5.925,1.355,-.645,m.wall)
  box(.055,2.71,3.21,-2.1675,1.355,-.645,m.wall)
  box(.021,.054,3.21,-2.205,.027,-.645,m.wood)
- const z=-2.542, a=-5.058,b=-2.86,mid=(a+b)/2
  box(.1525,2.71,.26,-2.11375,1.355,-2.23,m.wall)
- plane(b-a,.400,mid,0,-2.342,m.floor,0,-half)
- box(b-a,.127,.4,mid,2.5835,-2.342,m.trim)
- for(const [l,r] of [[-5.86,a],[b,-2.19]]) {
-  box(r-l,2.71,.218,(l+r)/2,1.355,-2.251,m.wall)
-  box(r-l,.052,.018,(l+r)/2,.026,-2.133,m.wood)
- }
- for(const x of [a-.038,b+.038])box(.076,2.52,.29,x,1.26,-2.505,m.wall)
- const u=-5.035,v=-3.19
- for(const [l,r] of [[a,u],[v,b]])box(r-l,2.52,.108,(l+r)/2,1.26,z-.054,m.wall)
- box(v-u,.727,.108,(v+u)/2,.3635,z-.054,m.wall)
- box(v-u,.205,.108,(v+u)/2,2.4175,z-.054,m.wall)
- box(v-u+.006,.022,.163,(v+u)/2,.727,z-.029,m.stone,.002)
- box(b-a,.052,.018,mid,.026,z+.009,m.wood)
+ // This window looks into the laundry. Only the exterior bedroom has a deep bay.
+ for(const [l,r] of [[-5.86,a],[b,-2.19]])
+  box(r-l,2.71,depth,(l+r)/2,1.355,center,m.wall)
+ box(b-a,sill,depth,mid,sill/2,center,m.wall)
+ box(b-a,2.71-head,depth,mid,(2.71+head)/2,center,m.wall)
+ box(b-a+.006,.022,depth+.037,mid,sill,center,m.stone,.002)
+ box(3.64,.052,.018,-4.022,.026,z+.009,m.wood)
  doorway(g,m,-3.35,-2.46,1.08)
  box(2.50,.054,.019,-4.605,.027,.949,m.wood)
- headwall(g,m,-2.14,.957,-.59,1.8)
+ headwall(g,m,z,.957,-.59,1.8)
  rects.push(bed(g,m,-.59,1.8))
  for(const sign of [-1,1]){
-  drape(g,m,mid+.94*sign,-2.366,.26,2.38,5)
-  drape(g,m,mid+.549*sign,-2.448,1.096,2.39,8,true)
+  drape(g,m,mid+1.056*sign,z+.165,.251,2.41,5)
+  drape(g,m,mid+.498*sign,z+.086,1.002,2.42,8,true)
  }
  wardrobe(g,m,-2.19,-.16,1.142,3,PI,true)
  desk(g,m,-2.19,-1.375,1.289,-1)
  chair(g,m,-2.957,-1.319,-1)
- rects.push([-5.92,a,-2.65,-2.142],[b,-2.19,-2.65,-2.142],[a,b,-2.65,-2.301],
+ rects.push([-5.92,-2.19,back,z+.088],
   [-5.94,-5.798,-2.11,.961],[-5.86,-3.35,.96,1.08],[-2.46,-2.19,.96,1.08],
   [-2.54,-2.18,.11,1.059],[-2.74,-2.19,-2.14,.41],[-3.156,-2.73,-1.581,-1.059],[-2.192,-2.15,-2.1,.96])
 }
@@ -317,7 +313,7 @@ function writingCorner(g,m){
  const plank=(x1,x2,y1,y2,z1,z2,mat=m.oiled,r=0)=>box(x2-x1,y2-y1,z2-z1,(x1+x2)/2,(y1+y2)/2,(z1+z2)/2,mat,r)
  // Full-height walnut lining and a real, recessed opening.
  plank(-6,-5.86,0,2.71,4.16,a,m.wall)
- plank(-6,-5.86,0,2.71,b,8.60,m.wall)
+ plank(-6,-5.86,0,2.71,b,bedsideBay.rear,m.wall)
  plank(-6,-5.86,0,.893,a,b)
  plank(-6,-5.86,2.235,2.71,a,b)
  plank(-5.86,-5.802,0,.893,lo,hi)
@@ -358,52 +354,92 @@ function writingCorner(g,m){
  plank(-3.53,-3.511,.012,2.44,4.16,4.669,m.wall)
  shadow(-4.43,4.642,2.25,.54,.23)
 }
-const pegEnd=-2.921
+// The joinery ends with a narrow white panel at the concealed door. The
+// opening is a clear passage, with no door leaf folded across the pegboard.
+const pegLeft=-3.511, pegWidth=.99, pegRight=pegLeft+pegWidth, pegFront=4.405
 function pegboard(g,m){
- // Leave the clear return at the door end of this wall for the open leaf.
- const width=pegEnd+3.511
- const rack=wrap(g,pegEnd-width/2,0,0,0,'房门旁洞洞板')
+ const rack=wrap(g,(pegLeft+pegRight)/2,0,0,0,'房门旁洞洞板')
  const {box,cyl}=kit(rack)
- // Separate hole geometry keeps the dot spacing independent of veneer UVs.
- box(width,1.42,.028,0,1.46,4.178,m.oiled)
- const holes=[],uv=[],idx=[]
- for(let j=0;j<14;j++)for(let i=0;i<6;i++){
-  const x=-.25+.1*i,y=.81+.1*j,n=holes.length/3
-  for(let k=0;k<10;k++){
-   const dx=Math.cos(TAU*k/10),dy=Math.sin(TAU*k/10)
-   holes.push(x+dx*.0065,y+dy*.0065,4.1926)
-   uv.push(.5+dx*.5,.5+dy*.5)
-   if(k>=2)idx.push(n,n+k-1,n+k)
+ const width=pegWidth, rows=15, cols=10, pitch=width/cols
+ const base=.751, top=base+rows*pitch, face=4.204, back=face-.019
+ // Cut genuine through-holes. The inside edge and the shadow behind the
+ // veneer remain separate even in a grazing view on a phone depth buffer.
+ const points=[],uv=[],idx=[],n=12,r=.0065
+ for(let j=0;j<rows;j++)for(let i=0;i<cols;i++){
+  const x=-width/2+(i+.5)*pitch,y=base+(j+.5)*pitch,start=points.length/3
+  for(let k=0;k<n;k++){
+   const a=TAU*(k+.5)/n,dx=Math.cos(a),dy=Math.sin(a)
+   const edge=pitch*.5/Math.max(Math.abs(dx),Math.abs(dy))
+   for(const [s,z] of [[edge,face],[r,face],[r,face],[r,back]]){
+    points.push(x+dx*s,y+dy*s,z)
+    uv.push((x+dx*s)/width+.5,(y+dy*s-base)/(top-base))
+   }
+   const p=start+k*4,q=start+(k+1)%n*4
+   idx.push(p,q,p+1,q,q+1,p+1,p+2,q+2,p+3,q+2,q+3,p+3)
   }
  }
  const geo=new T.BufferGeometry()
- geo.setAttribute('position',new T.Float32BufferAttribute(holes,3))
+ geo.setAttribute('position',new T.Float32BufferAttribute(points,3))
  geo.setAttribute('uv',new T.Float32BufferAttribute(uv,2))
  geo.setIndex(idx);geo.computeVertexNormals()
- add(rack,geo,std(0x271810),0,0,0)
- for(let j=0;j<4;j++)cyl(.007,.007,.04,-.15+j*.1,1.81,4.212,m.wood,12).rotation.x=half
- box(width,.274,.31,0,2.307,4.317,m.wall)
- box(width,.023,.334,0,.739,4.329,m.oiled,.002)
- for(const s of [-1,1]){
-  box(width/2-.004,.708,.32,s*width/4,.371,4.321,m.wall,.0015)
-  box(.017,1.419,.282,s*(width/2-.0085),1.46,4.334,m.oiled)
+ add(rack,geo,m.oiled,0,0,0).userData.memberUV=true
+ box(width,top-base,.018,0,(base+top)/2,back-.009,std(0x251813))
+ for(const j of [9,11])for(let i=0;i<cols;i++){
+  cyl(.0062,.0062,.056,(i+.5-cols/2)*pitch,base+(j+.5)*pitch,face+.02,m.wood,12).rotation.x=half
  }
+ box(width,2.443-top,.239,0,(2.443+top)/2,4.2815,m.wall)
+ box(width,.023,.243,0,base-.0115,4.2835,m.oiled,.002)
+ box(width,.713,.217,0,.3715,4.2705,m.seam)
+ for(let i=-1;i<=1;i++)box(width/3-.003,.707,.023,i*width/3,.3715,4.3905,m.wall,.0015)
+ const end=-2.19-pegRight, cx=(width+end)/2
+ box(end,2.443,.216,cx,1.2215,4.27,m.wall)
+ box(end-.003,2.422,.024,cx,1.227,4.39,m.wall,.0015).name='洞洞板右侧白柜'
+}
+// A floor-level recess, not a projecting window board. The opening starts at
+// the headboard return. Its rear frame and the curtains sit beyond that line.
+const bedsideBay={left:-5.49,right:-2.95,front:8.25,rear:8.97,curtain:8.815}
+function bedsideRecess(g,m,rects){
+ const {left:a,right:b,front:f,rear:z,curtain}=bedsideBay
+ const w=b-a,mid=(a+b)/2,d=z-f,center=(z+f)/2
+ const {box,plane,cyl}=kit(g)
+ // No overlapping floor quads. Oak UVs are generated in world coordinates.
+ plane(w,d,mid,0,center,m.floor.clone(),0,-half).name='餐厅旁卧室 · 窗洞地板'
+ box(-2.19-b,2.71,d,(b-2.19)/2,1.355,center,m.wall)
+ box(-2.19-b,.052,.018,(b-2.19)/2,.026,f-.009,m.wood)
+ box(.018,.052,d,b-.009,.026,center,m.wood)
+ // The open walnut column faces the foot of the bed. Only the short rear
+ // return is plaster. The entrance and all shelf openings stay clear.
+ const sw=a+5.86,sx=(a-5.86)/2,depth=.33,soffit=2.32
+ box(sw,soffit,d-depth,sx,soffit/2,f+(d+depth)/2,m.wall)
+ box(.018,soffit,depth,-5.851,soffit/2,f+depth/2,m.wood)
+ for(const side of [-1,1])box(sw-.018,soffit,.017,sx+.009,soffit/2,f+depth/2+side*(depth-.017)/2,m.wood)
+ box(sw-.018,.032,depth-.034,sx+.009,.016,f+depth/2,m.oiled)
+ for(let j=1;j<=6;j++)box(sw-.018,.016,depth-.034,sx+.009,.024+j*.38,f+depth/2,m.oiled)
+ box(b+5.86,2.71-soffit,d,(b-5.86)/2,(soffit+2.71)/2,center,m.trim)
+ for(const side of [-1,1]){
+  cyl(.041,.041,.004,mid+side*.581,soffit-.002,f+.207,m.frame,24)
+  cyl(.026,.026,.002,mid+side*.581,soffit-.005,f+.207,m.flute,24)
+ }
+ glazing(g,m,z,-1,a+.115,b-.115,.584,-4.82)
+ box(w,.052,.018,mid,.026,z-.009,m.wood)
+ box(w,.027,.092,mid,soffit-.0135,curtain,m.trim)
+ for(const s of [-1,1])drape(g,m,mid+s*w/4,curtain,w/2,2.276,9,true)
+ rects.push([-5.86,a,f,z+.108],[b,-2.19,f,z+.108],[a,b,curtain-.055,z+.108])
 }
 function kitchenBedroom(g,m,rects){
  const {box}=kit(g)
- floor(g,m,4.04,8.60)
- ceiling(g,m,4.16,8.60,-5.59,-2.465,1)
- box(3.67,2.71,.12,-4.025,1.355,4.10,m.wall)
- box(.05,2.71,3.70,-2.165,1.355,6.75,m.wall)
- box(.023,.052,3.70,-2.201,.026,6.75,m.wood)
+ const f=bedsideBay.front
+ floor(g,m,4.04,f)
+ ceiling(g,m,4.16,f,-5.59,-2.465,1)
+ // The stair wall owns the first 100 mm. Continue above the shower
+ // with its own return and keep the bedroom lining flat at z=4.16.
+ box(1.65,2.71,.10,-5.035,1.355,4.09,m.wall)
+ box(3.67,2.71,.02,-4.025,1.355,4.15,m.wall)
+ box(.05,2.71,f-4.9,-2.165,1.355,(4.9+f)/2,m.wall)
+ box(.023,.052,f-4.9,-2.201,.026,(4.9+f)/2,m.wood)
  writingCorner(g,m)
- glazing(g,m,8.60,-1,-5.463,-3.18,.584,-4.931)
- box(.327,2.447,.021,-5.684,1.225,8.262,m.wood)
- for(let j=0;j<7;j++)box(.325,.015,.314,-5.684,.04+j*.381,8.425,m.wood)
- box(.019,2.422,.331,-5.847,1.217,8.424,m.wood)
- for(const s of [-1,1]) drape(g,m,-4.293+s*.613,8.455,1.221,2.395,9,true)
- box(3.66,.052,.022,-4.028,.026,8.586,m.wood)
- headwall(g,m,5.744,8.251,6.705,1.8)
+ bedsideRecess(g,m,rects)
+ headwall(g,m,5.744,f,6.705,1.8)
  box(.012,.084,.167,-5.794,1.034,5.68,m.flute,.004)
  for(const i of [-1,0,1])box(.005,.074,.05,-5.786,1.034,5.68+i*.054,m.seam)
  rects.push(bed(g,m,6.705,1.8))
@@ -414,8 +450,8 @@ function kitchenBedroom(g,m,rects){
  for(const y of [.126,.320])box(.018,.19,.389,-5.353,y,7.945,m.wood,.003)
  rects.push([-5.82,-5.34,7.739,8.153])
  pegboard(g,m)
- rects.push([-5.86,-2.19,4.04,4.166],[-5.86,-5.80,4.16,8.60],[-5.86,-2.19,8.395,8.71],[-2.19,-2.10,4.9,8.60],
-  [-5.86,-5.306,4.16,5.744],[-5.86,-5.497,8.245,8.60],[-5.31,-3.511,4.16,4.67],[-3.511,pegEnd,4.16,4.496],[-5.309,-4.798,4.891,5.431])
+ rects.push([-5.86,-2.19,4.04,4.166],[-5.86,-5.80,4.16,f],[-2.19,-2.10,4.9,f],
+  [-5.86,-5.306,4.16,5.744],[-5.31,pegLeft,4.16,4.67],[pegLeft,-2.19,4.16,pegFront],[-5.309,-4.798,4.891,5.431])
 }
 export function buildBedrooms(m){
  const p=palette(m), rects=[], upper=[]
@@ -518,14 +554,14 @@ function landing(g,m,rects){
  // 全览 77–83 秒。顶步先到平台，向左穿过卧室门，正对抽屉柜。
  // The new master jamb continues the inner string wall; the far side is a
  // closed wall backed by a wardrobe rather than the old straight-ahead door.
- box(1.104,2.71,.095,-2.742,1.355,-.0245,m.wall)
- box(.93,.053,.014,-2.715,.0265,.03,m.wood)
+ box(1.104,2.71,.094,-2.742,1.355,-.025,m.wall)
+ box(.969,.053,.014,-2.6955,.0265,.03,m.wood)
  box(.014,.053,1.049,-2.204,.0265,.554,m.wood)
  const jamb=-3.2365,lo=.095,hi=.971,mid=(lo+hi)/2
  box(.113,2.71,.074,jamb,1.355,.059,m.wall)
  box(.113,2.71,.109,jamb,1.355,1.0255,m.wall)
  box(.113,.453,.876,jamb,2.4835,mid,m.wall)
- for(const z of [lo,hi])box(.146,2.264,.038,jamb,1.132,z,m.trim,.003)
+ for(const z of [lo,hi])box(.146,2.241,.038,jamb,1.1205,z,m.trim,.003)
  box(.146,.038,.912,jamb,2.26,mid,m.trim,.003)
  for(const y of [.19,1.813,2.046]){
   box(.062,.103,.004,-3.278,y,hi-.021,m.frame,.002)
@@ -548,7 +584,7 @@ function landing(g,m,rects){
  // Bathroom opening is right of the arch as seen from inside the bedroom.
  for(const [a,b] of [[-5.86,-5.298],[-4.457,-4.203]])box(b-a,2.71,.12,(a+b)/2,1.355,1.02,m.wall)
  box(.841,.452,.12,-4.8775,2.484,1.02,m.wall)
- for(const x of [-5.298,-4.457])box(.037,2.265,.143,x,1.1325,1.02,m.trim,.003)
+ for(const x of [-5.298,-4.457])box(.037,2.2415,.143,x,1.12075,1.02,m.trim,.003)
  box(.876,.039,.143,-4.8775,2.261,1.02,m.trim,.002)
  for(const [a,b] of [[-5.86,-5.319],[-4.436,-4.203]])box(b-a,.054,.014,(a+b)/2,.027,.953,m.wood)
  // Separate panel on the near side of the passage. It ends before the open
@@ -559,7 +595,7 @@ function landing(g,m,rects){
  box(2.548,.189,1.16,-4.585,2.5435,.383,m.trim)
  box(2.552,.258,.094,-4.584,2.58,-.236,m.trim)
  box(2.265,.12,.012,-4.578,2.539,-.288,m.frame)
- for(let i=0;i<7;i++)box(2.27,.008,.014,-4.578,2.483+.018*i,-.297,m.trim)
+ for(let i=0;i<7;i++)box(2.27,.008,.014,-4.578,2.483+.018*i,-.301,m.trim)
  box(1.105,.133,1.059,-2.742,2.634,.551,m.trim)
  for(const x of [-4.118,-5.396]) {
   cyl(.043,.043,.012,x,2.444,.363,m.frame,28)
@@ -647,7 +683,7 @@ function enSuite(g,m,rects){
  box(.14,.239,.965,-5.93,2.34,2.654,tile)
  box(.176,.023,.982,-5.916,.956,2.654,porcelain,.004)
  for(const z of [2.197,3.112])box(.065,1.25,.052,-5.938,1.589,z,m.frame)
- for(const y of [.985,2.19])box(.065,.048,.947,-5.938,y,2.655,m.frame)
+ for(const y of [.985,2.19])box(.065,.048,.863,-5.938,y,2.6545,m.frame)
  box(.036,.137,.023,-5.898,1.491,3.067,m.frame)
  box(.303,.022,1.042,-5.04,2.433,2.755,m.trim,.002)
  box(.261,.008,.989,-5.04,2.416,2.755,m.led)

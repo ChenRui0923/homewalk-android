@@ -23,7 +23,7 @@ export function checkFit(root,list,valid) {
       assert(box.min.z+4.470>1.80)
       assert(valid(-4,-4.1,2.95))
     } else if(center.z>4) {
-      assert(8.455-box.max.z>.80)
+      assert(8.815-box.max.z>1.20)
       assert(valid(-4,8.15,0))
     } else {
       assert(valid(-4,-1.95,0))

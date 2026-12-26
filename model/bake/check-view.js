@@ -26,7 +26,7 @@ export function checkView(flat){
   }
   return match
  }
- const lens=new T.PerspectiveCamera(66,1.5,.027,1800)
+ const lens=new T.PerspectiveCamera(66,1.5,.052,1800)
  function pixelShift(a){
   const project=x=>{
    lens.position.set(x,1.48,-2.34)

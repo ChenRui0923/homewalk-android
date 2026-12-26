@@ -44,7 +44,7 @@ function boot(){
  scene.background=new T.Color(0xe9e7e1)
  const env=new RoomEnvironment(),pm=new T.PMREMGenerator(renderer)
  scene.environment=pm.fromScene(env,.04).texture;scene.environmentIntensity=.276;pm.dispose();env.dispose()
- const camera=new T.PerspectiveCamera(62,1,.027,1800)
+ const camera=new T.PerspectiveCamera(62,1,.052,1800)
  camera.rotation.order='YXZ'
  const hemi=new T.HemisphereLight(0xfffaff,0xfbeee2,2.54)
  const sky=new T.DirectionalLight(0xf5f9ff,.28)

@@ -55,7 +55,11 @@ function slab(group,shape,y,h,material,edge=.001){
 // a board in the YZ plane, suitable for both side rails and the actual glass
 function side(group,x,t,zy,material,edge=0){
  const sh=polygon(zy.map(([z,y])=>[-z,y]))
- return add(group,solid(sh,t,edge).rotateY(half),material,x-t/2,0,0)
+ const mesh=add(group,solid(sh,t,edge).rotateY(half),material,x-t/2,0,0)
+ // The soffit and side sheets cannot interpolate baked light from just the
+ // corner vertices. In particular the ends of a diagonal lie inside other solids.
+ if(!material.transparent)mesh.userData.large=true
+ return mesh
 }
 function stairs(group,m){
  const {box,plane,cyl}=kit(group), {wood,wall,trim,floor}=m
@@ -78,6 +82,20 @@ function stairs(group,m){
  }
  const plaster=std(0xf5f1ea,.66)
  const lip=.032
+ // Keep a continuous vertical sample row just above the diagonal skirting.
+ // A regular world grid would alternately sample behind and above the strip.
+ function stairWall(x,w,begin,base,slope){
+   const h=5.60,z=(begin+endZ)/2
+   const g=box(w,h,endZ-begin,x,h/2,z,wall).geometry
+   const p=g.attributes.position,n=g.parameters.heightSegments
+   const first=Math.round(n*.30)
+   for(let i=0;i<p.count;i++){
+     const j=Math.round((p.getY(i)/h+.5)*n)
+     const sy=base+slope*(Math.min(turn,z+p.getZ(i))-start)
+     const y=j<first?sy*j/first:j===first?sy:sy+.018+(h-sy-.018)*(j-first-1)/(n-first-1)
+     p.setY(i,y-h/2)
+   }
+ }
  // Real risers, projecting bullnose, sawtooth stringer and smooth plastered underside.
  for(const upper of [false,true]){
    const a=upper?axis+cut:left,b=upper?right:axis-cut,c=(a+b)/2
@@ -89,7 +107,7 @@ function stairs(group,m){
    for(let j=0;j<6;j++){
      const z=start+j*going, y=(upper?16-j:j+1)*rise
      walnut(b-a,lip,going+.023,c,y-lip/2,z+going*.5-run*.0115,j)
-     box(b-a,rise-lip,.024,c,y-(rise+lip)/2,z+(upper?going-.005:.005),plaster)
+     box(b-a-.004,rise-lip,.024,c,y-(rise+lip)/2,z+(upper?going-.005:.005),plaster)
      corner.push([z,y-lip+.001],[z+going,y-lip+.001])
    }
    corner.push([turn,highY-.38],[start,lowY-.38])
@@ -98,6 +116,8 @@ function stairs(group,m){
     for(const v of corner)v[1]=Math.max(.003,v[1])
    }
    side(group,c,b-a,corner,plaster)
+   // Continuous lining has a rectangular light grid right up to the timber edge.
+   if(upper)beam(c,start,lowY-.38,turn,highY-.38,b-a,.020,plaster)
    const slope=run*rise/going
    const y0=lowY+(upper?-.054:.015),y1=highY+(upper?-.054:.015)
    let outline=[[start-.021,y0-.021*slope],[turn+.012,y1+.012*slope],[turn+.012,Math.max(.003,y1-.415)]]
@@ -111,8 +131,13 @@ function stairs(group,m){
    for(const [z,y] of [[z0,y0],[z1,y1]])box(.012,.862,.005,sideX,y+.431,z,edge)
    beam(sideX,z0,y0,z1,y1,.015,.009,brass)
    const wx=upper?right-.009:left+.009
-   beam(wx,start-.022,y0+.039-slope*.022,turn+.014,y1+.039+slope*.014,.018,.068,trim,.002)
-   beam(wx,start-.022,y0+.079-slope*.022,turn+.014,y1+.079+slope*.014,.018,.0035,light)
+   const zA=upper?start:2.0,zB=turn,base=y0+(upper?.100:.088)
+   const L=base+slope*(zA-start),H=base+slope*(zB-start)
+   stairWall(upper?right+.03:left-.05,upper?.06:.10,upper?1.988:zA,base,slope)
+   // Fill the triangle right down to the treads. The old sloping batten
+   // floated above every step and left a saw-tooth contact shadow behind it.
+   side(group,wx,.018,[[zA,L],[zB,H],[zB,H-.302],[zA,Math.max(.002,L-.302)]],trim,.001)
+   beam(wx,zA,L-.004,zB,H-.004,.021,.003,light)
    // Small square-in-square step light with downward facing lens.
    for(const q of [1.2,5.4]){
     const wz=start+going*q,wy=y0+q*rise*run+.223
@@ -128,11 +153,21 @@ function stairs(group,m){
  for(let i=0;i<4;i++){
    const [x,z]=ring[i], y=(7+i)*rise
    const tri=polygon([C,ring[i],ring[i+1]])
-   slab(group,tri,y-lip,lip,tread,.002)
-   slab(group,tri,y-.369,.369-lip+.001,plaster,0)
-   let ang=Math.atan2(z-turn,x-axis)
-   const nosing=box(Math.hypot(x-axis,z-turn),.032,.033,(x+axis)/2,y-.016,(z+turn)/2,tread,.002)
-   nosing.rotation.y=-ang
+   const cap=slab(group,tri,y-lip,lip,tread,.002)
+   cap.userData.large=true
+   cap.userData.memberUV=true
+   const {position:p,uv}=cap.geometry.attributes
+   for(let k=0;k<p.count;k++)uv.setXY(k,(p.getZ(k)+p.getY(k))*.85+i*.187,p.getX(k)*.74+i*.38)
+   slab(group,tri,y-.369,.369-lip+.001,plaster,0).userData.large=true
+   // Keep the narrow vertical return separate from the structural triangle.
+   // Hidden vertices below the adjacent tread cannot then darken its lower edge.
+   const angle=Math.atan2(z-turn,x-axis),len=Math.hypot(x-axis,z-turn)
+   function across(d,h,offset,level,mat,bevel){
+     const cx=(x+axis)/2-offset*Math.sin(angle),cz=(z+turn)/2+offset*Math.cos(angle)
+     box(len-.002,h,d,cx,level,cz,mat,bevel).rotation.y=-angle
+   }
+   across(.026,.032,.012,y-.017,tread,.002)
+   across(.014,rise-lip,.001,y-(rise+lip)/2,plaster,0)
    const ax=(i<2?left+.008:right-.008)
    if(i===0||i===3)box(.016,.069,.92,ax,y+.034,3.573,trim,.002)
    else box(.924,.069,.016,(ax+axis)/2,y+.034,endZ-.009,trim,.002)
@@ -144,12 +179,12 @@ function stairs(group,m){
  box(.014,.064,start-1.08,axis+.007,yTop+.032,(start+1.08)/2,wood)
  box(.014,.064,start-1.08,right-.007,yTop+.032,(start+1.08)/2,wood)
  // Side reveal to the stair well and upper enclosure
- box(.10,5.60,2.04,left-.05,2.80,3.02,wall)
- box(.10,2.89,.92,left-.05,4.155,1.54,wall)
- box(.06,5.60,2.052,right+.03,2.80,3.014,wall)
+ box(.10,3.006,.92,left-.05,4.097,1.54,wall)
  box(.06,2.90,.908,right+.03,4.15,1.534,wall)
  box(right-left,.10,2.96,axis,5.65,2.56,trim)
- box(right-left,2.90,.10,axis,4.15,4.09,wall)
+ // One continuous plaster face across the floor line. Splitting this at
+ // y=2.71 exposed the two end caps at grazing angles on the landing.
+ box(2.02,5.60,.10,-3.20,2.80,4.09,wall).name='楼梯通高背墙'
  box(.116,.086,2.96,left+.058,5.557,2.56,trim)
  box(.116,.086,2.96,right-.058,5.557,2.56,trim)
  for(const x of [left+.118,right-.118])box(.005,.012,2.94,x,5.535,2.56,light)
@@ -159,20 +194,38 @@ function stairs(group,m){
  }
  // The void under the return flight is an open recess with a continuous
  // plaster soffit. A full-width end wall and solid infill close the winders.
- const backZ=2.628, soffit=z=>yTop+.02*rise-.38-(z-start)*rise/going
- side(group,(axis+right)/2,right-axis,[[backZ,0],[turn+.003,0],
-     [turn+.003,soffit(turn)-.003],[backZ,soffit(backZ)+.002]],plaster)
- box(.917,.06,.015,-2.707,.030,backZ-.0075,wood)
- box(.017,.057,backZ-1.99,right-.0085,.0285,(1.99+backZ)/2,wood)
- // Enclose the space between the lower stringer and the floor.
- side(group,(left+axis)/2,axis-left,[[start,0],[turn,0],[turn,.85],
+ // The rear pier is on the left as seen from below. The opposite face
+ // is walnut cladding beneath the lower flight, not part of the white soffit.
+ const backZ=3.04,postZ=backZ-.115,post=.242
+ const cheek=axis+.012,pier=right-post
+ box(right-cheek,1.67,turn-backZ,(cheek+right)/2,.835,(backZ+turn)/2,plaster)
+ box(post,1.749,backZ-postZ,right-post/2,.8745,(postZ+backZ)/2,plaster)
+ box(pier-cheek,.057,.013,(cheek+pier)/2,.0285,backZ-.0065,wood)
+ box(post,.057,.013,right-post/2,.0285,postZ-.0065,wood)
+ box(.013,.057,postZ-1.99,right-.0065,.0285,(1.99+postZ)/2,wood)
+ box(.013,.057,backZ-postZ,pier-.0065,.0285,(backZ+postZ)/2,wood)
+ // Clipped return beam below the winders, visible from the open niche.
+ const faceZ=2.884,grade=rise/going
+ const contactY=yTop+.02*rise-.38-(faceZ-start)*grade-.010*Math.hypot(1,grade)
+ const belly=polygon([[cheek,1.295],[axis+.433,1.514],[right,1.514],
+    [right,contactY],[axis+cut,contactY],[cheek,1.665]])
+ const downstand=add(group,solid(belly,.126),plaster,0,0,faceZ)
+ downstand.userData.large=true
+ // Close the stringer to the floor with a single uninterrupted timber face.
+ const cladding=side(group,axis-.004,.032,[[start,-.004],[turn,-.004],
+   [turn,1.31],[2.884,1.31],[2.884,.891],[start,.077]],tread)
+ cladding.userData.memberUV=true
+ const {position:cp,uv:cu}=cladding.geometry.attributes
+ for(let k=0;k<cp.count;k++)cu.setXY(k,.61*cp.getY(k),.91*cp.getZ(k))
+ side(group,(left+axis)/2,axis-left-.028,[[start,.001],[turn,.001],[turn,.85],
       [start+.23,.054],[start,.042]],plaster)
  box(right-left,.855,endZ-turn,axis,.4275,(turn+endZ)/2,wall)
- box(right-left,.24,.10,axis,2.59,4.104,wall)
  // Close the open ends of the two floor slabs at the arch and at the top
  // riser. The stair hall stays sealed even when other rooms are culled.
- box(1.98,.252,.092,-3.20,2.824,1.028,trim)
- box(.12,2.954,.131,-2.13,4.176,1.0145,wall)
+ // Leave the finish layer to the upstairs continuous oak floor. Bringing
+ // this header to yTop produced a coincident strip across the full threshold.
+ box(1.98,.227,.092,-3.20,2.8115,1.028,trim)
+ box(.12,2.954,.12,-2.13,4.176,1.02,wall)
  box(.11,.23,.858,axis-.057,2.834,1.509,trim)
  box(.108,.211,.907,-2.244,2.6245,1.5335,trim)
  box(.074,.222,.104,-2.204,2.627,1.974,wall)
@@ -182,7 +235,6 @@ function stairs(group,m){
 
  // The stairwell has its own slab and back lining, independent of bedroom visibility.
  box(1.934,.085,2.96,-3.149,-.046,2.56,trim)
- box(1.969,2.703,.059,-3.174,1.3515,4.0735,wall)
  box(.012,2.71,2.96,-2.181,4.305,2.56,wall)
  box(.035,2.846,.058,-2.203,4.241,.99,wall)
  box(.128,.17,.116,-3.238,5.571,1.035,wall)
@@ -207,7 +259,7 @@ function wash(group,m){
   return o
  }
  // Raised light porcelain platform running continuously under the vanity and shower.
- box(1.737,.11,2.96,-4.9915,.055,2.56,seam)
+ box(1.762,.11,2.96,-5.004,.055,2.56,seam)
  box(.018,.129,1.085,-4.119,.0545,1.6225,mineral,.002)
  for(let i=0;i<2;i++)for(let j=0;j<4;j++)box(.868,.01,.7388,-5.425+i*.869,.115,1.45+j*.74,tile)
  box(.105,2.53,1.14,-5.9125,1.385,1.65,tile)
@@ -216,11 +268,11 @@ function wash(group,m){
   box(w,2.48,.091,x,1.36,2.158,m.wall)
  }
  box(.92,.229,.09,-4.895,2.483,2.158,m.wall)
- for(const x of [-5.35,-4.44])box(.037,2.29,.121,x,1.26,2.158,trim,.002)
+ for(const x of [-5.35,-4.44])box(.037,2.2365,.121,x,1.23325,2.158,trim,.002)
  box(.955,.037,.121,-4.895,2.37,2.158,trim,.002)
  box(.891,.009,.138,-4.895,.124,2.158,mineral)
  box(.112,.246,1.03,-4.152,2.475,1.595,m.wall)
- box(1.75,.15,2.96,-4.985,2.675,2.56,trim)
+ box(1.70,.15,2.96,-5.01,2.675,2.56,trim)
  disc(-4.9,2.59,1.775,.043,.015,frame,'y')
  disc(-4.9,2.581,1.775,.031,.006,white,'y')
  // Tall linen cupboard with a black glazed panel, light behind each individual shelf.
@@ -322,17 +374,26 @@ function wash(group,m){
  cyl(.013,.011,.19,-5.34,1.898,3.91,chrome).rotation.x=-.26
  disc(-5.34,2.012,3.878,.057,.026).rotation.x=1.27
  path(group,[[-5.34,1.81,3.93],[-5.34,1.52,3.865],[-5.23,.911,3.88],[-5.345,.616,3.827],[-5.455,.628,3.866],[-5.424,1.193,3.9]],.006,chrome)
- // Two staggered tall windows, only the inner reveal projects into the room.
- box(.11,2.49,.086,-5.915,1.36,3.14,tile)
- for(const [za,zb] of [[2.20,3.10],[3.18,4.04]]){
-  const z=(za+zb)/2,D=zb-za
-  box(.122,.849,D,-5.923,.539,z,tile)
-  box(.122,.223,D,-5.923,2.49,z,tile)
-  for(const zz of [za+.039,zb-.039])box(.12,1.428,.078,-5.925,1.669,zz,tile)
-  box(.144,.025,D,-5.916,.952,z,mineral)
-  for(const yy of [.996,2.35])box(.054,.056,D-.138,-5.948,yy,z,frame)
-  for(const zz of [za+.103,zb-.103])box(.054,1.395,.052,-5.948,1.67,zz,frame)
+ // 01:02–01:05. A single recessed casement above the WC on the right.
+ // The left hand shower wall stays solid behind the clear sliding screen.
+ const za=2.355,zb=2.931,sill=1.105,head=2.243,midZ=(za+zb)/2
+ const midY=(sill+head)/2
+ const infill=(a,b,c,d)=>box(.185,d-c,b-a,-5.9525,(c+d)/2,(a+b)/2,tile)
+ // Keep the grid on both sides of the aperture aligned with the reveal.
+ // T-junctions between unequal grid edges leave hairlines on a phone.
+ for(const [y0,y1] of [[.12,sill],[sill,head],[head,2.60]]){
+   infill(2.22,za,y0,y1)
+   infill(zb,4.04,y0,y1)
+   if(y0!==sill)infill(za,zb,y0,y1)
  }
+ box(.207,.018,zb-za+.004,-5.942,sill,midZ,mineral,.002)
+ for(const zz of [za+.022,zb-.022])box(.056,head-sill,.044,-6.009,midY,zz,frame)
+ for(const yy of [sill+.028,head-.022])box(.056,.044,zb-za-.088,-6.009,yy,midZ,frame)
+ const sash=std(0x282a2c,.37,.24)
+ for(const zz of [za+.057,zb-.057])box(.043,head-sill-.094,.026,-5.996,midY+.003,zz,sash)
+ for(const yy of [sill+.063,head-.057])box(.043,.026,zb-za-.14,-5.996,yy,midZ,sash)
+ box(.036,.044,.021,-5.957,1.579,za+.05,frame,.004)
+ box(.016,.122,.023,-5.937,1.54,za+.05,frame,.006)
  // One-piece toilet with a rounded front, separate charcoal hinge and glazed lid.
  const footprint=(x0,x1,z,r)=>{
    const sh=new T.Shape();sh.moveTo(x0,z-r);sh.lineTo(x1,z-r)
