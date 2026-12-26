@@ -68,13 +68,18 @@ jobs:
             apk="$apk.apk"
             "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs "$apk" > cert.txt
             # 与 Secrets 里那把 key 的实际证书比对，换 key 时不用改这个文件。
-            expected=$("$JAVA_HOME/bin/keytool" -list -v -keystore "$KEYSTORE_PATH" \
-              -storepass "$KEYSTORE_PASS" -alias "$KEY_ALIAS" \
-              | awk -F': ' '/SHA256:/ {print $2; exit}' | tr -d ':' | tr 'A-F' 'a-f')
+            # keytool -list 的文本会随 locale 变化，改用导出 PEM + openssl 取指纹
+            alias_clean=$(printf '%s' "$KEY_ALIAS" | tr -d '\r\n')
+            pass_clean=$(printf '%s' "$KEYSTORE_PASS" | tr -d '\r\n')
+            "$JAVA_HOME/bin/keytool" -exportcert -rfc -keystore "$KEYSTORE_PATH" \
+              -storepass "$pass_clean" -alias "$alias_clean" > cert.pem
+            expected=$(openssl x509 -in cert.pem -noout -fingerprint -sha256 \
+              | cut -d= -f2 | tr -d ':' | tr 'A-F' 'a-f')
             actual=$(awk -F': ' '/certificate SHA-256 digest/ {print $2; exit}' cert.txt)
+            echo "alias        : $alias_clean"
             echo "keystore cert: $expected"
             echo "apk cert     : $actual"
-            [[ -n "$expected" && "$expected" == "$actual" ]]
+            [[ -n "$expected" && "$expected" == "$actual" ]] || { echo "证书指纹不一致"; exit 1; }
           else
             apk="$apk-unsigned.apk"
             name="$name-unsigned"
