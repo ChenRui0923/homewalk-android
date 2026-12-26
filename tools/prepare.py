@@ -1,0 +1,33 @@
+"""Import the two pre-compressed residence pages. No credentials required."""
+import gzip, sys
+from pathlib import Path
+source=Path(sys.argv[1])
+output=Path(__file__).resolve().parents[1]/'app/src/main/assets/site'
+output.mkdir(exist_ok=True,parents=True)
+def save(name,html):
+    assert html.lower().startswith('<!doctype html>') and 'type="password"' not in html
+    (output/(name+'.html.gz')).write_bytes(gzip.compress(html.encode(),compresslevel=9,mtime=0))
+html=gzip.decompress((source/'index.gz').read_bytes()).decode()
+assert html.count('data-file="data:image') == 11
+html=html.replace('退出访问','回到客厅').replace('此浏览器无法启动三维漫游，请开启 WebGL 2 和硬件加速。','三维模式需要 WebGL 2，请更新系统 WebView。')
+html=html.replace('拖动画面环视，用左下角摇杆、WASD 或方向键移动。按 Q / E 转向，按 V 切换人称，按 R 回到起点。下方地点可以直接跳转。','用一根手指拖动画面环视，按住左下角摇杆移动。点「全部空间」可跳转到房间。用系统返回键关闭弹窗。')
+html=html.replace('按实拍重建 · 尺寸待校准','离线版 · 按实拍重建')
+html=html.replace('<script>',"""<script>if(!Object.hasOwn)Object.hasOwn=function(o,k){return Object.prototype.hasOwnProperty.call(o,k)};</script><script>""",1)
+html=html[:html.index("document.getElementById('comparison').onclick=")] + """
+document.getElementById('comparison').onclick=()=>{
+ document.getElementById('help').close()
+ const d=document.getElementById('comparePage')
+ d.querySelector('iframe').src='/compare.html'
+ d.showModal()
+}
+document.getElementById('signout').onclick=()=>{
+ document.getElementById('help').close()
+ document.getElementById('reset').click()
+}
+</script>
+<dialog id="comparePage" aria-label="厨房改动对比" style="width:100vw;height:100%;max-width:100%;max-height:100%;padding:0;border:0;border-radius:0;background:#f6f4ee">
+<button data-close onclick="this.parentElement.close()" style="color:#493529;padding:0 18px;height:42px;text-align:left;width:100%;font-size:15px">‹　返回漫游</button>
+<iframe title="冰箱旁白墙改动" style="display:block;width:100%;height:calc(100% - 42px);border:0"></iframe></dialog>
+</body></html>"""
+save('index',html)
+save('compare',gzip.decompress((source/'compare.gz').read_bytes()).decode())
