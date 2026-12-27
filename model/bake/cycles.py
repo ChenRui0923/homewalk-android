@@ -41,7 +41,7 @@ world.node_tree.nodes.get('Background').inputs[1].default_value=.36
 names={'quilt':'ticking.jpg','oak':'wood_floor_diff_2k.jpg','oakR':'wood_floor_rough_1k.jpg','oakN':'wood_floor_nor_gl_2k.jpg','veneer':'veneer.jpg','veneerN':'smoked_walnut_veneer_nor_gl_1k.jpg','hide':'brown_leather_nor_gl_1k.jpg','skyline':'sky.jpg','street':'road.jpg'}
 outside=('skyline','avenue','hills','facade','district','foliage','street')
 names.update({k:k+'.jpg' for k in outside[1:-1]})
-patterns=('cordWeave','cordWrap','thread','travertine','cane')
+patterns=('cordWeave','cordWrap','thread','travertine','cane','pinePrint','stoneware','leafVeins','linenFold','washi','woolKilim','mossVelvet','tickingStripe','oatThrow')
 def image(k):
     path=base/(k+'.png') if k in patterns else root/'src/maps'/names[k]
     im=bpy.data.images.load(str(path),check_existing=True)
@@ -55,7 +55,7 @@ def place(obj,key):
 cache={}
 def material(r,role):
     col=list(r['color']);t=r['tex'];rough=r['rough'];metal=r['metal'];alpha=r['opacity']
-    key=(tuple(col),t,rough,metal,alpha,role)
+    key=(tuple(col),t,rough,metal,alpha,role,tuple(r.get('emission',[])))
     if key in cache:return cache[key]
     mat=bpy.data.materials.new(role or t or r['name'])
     cache[key]=mat
@@ -123,10 +123,16 @@ def material(r,role):
         f=node('MixRGB',-490,300);f.blend_type='MULTIPLY';f.inputs[0].default_value=1
         link(grain,f.inputs[1]);f.inputs[2].default_value=(*col,1)
         link(f.outputs[0],s['Base Color'])
-        if t!='travertine':
+        if t not in ('travertine','pinePrint'):
             b=node('Bump',-365,0);b.inputs['Strength'].default_value=.38
             b.inputs['Distance'].default_value=.0005 if t=='thread' else .0022
             link(grain,b.inputs['Height']);link(b.outputs[0],s['Normal'])
+    if 'emission' in r:
+        e=node('MixRGB',-420,-380);e.blend_type='MULTIPLY';e.inputs[0].default_value=1
+        e.inputs[1].default_value=(*r['emission'],1)
+        if t in patterns:link(grain,e.inputs[2])
+        else:e.inputs[2].default_value=(1,1,1,1)
+        link(e.outputs[0],s['Emission Color']);s['Emission Strength'].default_value=3.6
     if role=='橄榄绿油蜡皮':
         normal('hide',.18)
         s['Coat Weight'].default_value=.29;s['Coat Roughness'].default_value=.16
@@ -200,6 +206,7 @@ def material(r,role):
     else:q=shader.outputs[0]
     link(q,output.inputs[0]);return mat
 def region(r,mid):
+    if r['kind']==6:return '松影 · '+r['piece']
     if r['kind']==1:return '活动家具 · 皮沙发'
     if r['kind'] in (2,4,5):return '活动家具 · '+r.get('piece','窗边')
     if mid[1]>2.84 and mid[2]<1.08:return '二层 · 主卧'
@@ -254,6 +261,7 @@ with (base/'blender.bin').open('rb') as f:
     mesh.polygons.foreach_set('use_smooth',np.ones(nf,np.bool_))
     mesh.normals_split_custom_set_from_vertices(normals)
     ob=bpy.data.objects.new(name,mesh);ob.location=center
+    if args.tall_cart and r.get('piece')=='边柜蕨植':ob.location.z+=.297
     if r['name']=='主卧房门':
         place(ob,'二层 · 卧室门扇')
         ob.hide_render=ob.hide_viewport=True;door_parts.append(ob)
@@ -296,9 +304,10 @@ area('书桌窄窗',(-6.05,1.58,5.20),(-5.15,1.47,5.20),.44,1.22,14)
 positions={
  'living':((-.34,1.45,2.19),(0,1.18,-2.3),19.1),
  'kitchen':((-.84,1.414,.42),(.235,.748,3.643),21.6),
- 'table':((-1.06,1.258,-1.46),(.49,.677,-3.17),22.6),
+ 'table':((-.71,1.255,-1.40),(.39,.74,-3.08),21.6),
  'sink':((1.193,1.49,5.325),(2.047,1.022,7.514),18.8),
- 'sofa':((-1.48,1.18,.155),(1.32,.669,-.165),19.8),
+ 'sofa':((-1.49,1.185,.103),(1.32,.861,-.162),20.4),
+ 'media':((.848,1.201,.50),(-1.29,.84,-.456),18.3),
  'wc':((-4.45,1.54,2.482),(-5.77,1.358,3.19),15.4),
  'under':((-2.818,1.365,1.203),(-2.984,1.09,2.765),16.8),
  'pegboard':((-3.875,1.41,8.044),(-4.036,1.149,4.575),23.2),

@@ -73,6 +73,15 @@
   <button class="quickTurn" data-turn="-15" aria-label="顺时针转 15 度"><svg><use href="#redo"/></svg></button>
   <button id="quick">收起</button><button data-close>完成</button>
  </div>
+ <div class="styleTabs">
+  <button id="editFurniture" aria-pressed="true">单件试摆</button>
+  <button id="editDecor" aria-pressed="false">松影 · 软装</button>
+ </div>
+ <section id="styling" aria-label="松影软装清单" hidden>
+  <div class="styleViews"><button data-look="sofa">沙发</button><button data-look="console">电视墙</button><button data-look="dining">餐桌</button></div>
+  <div id="styleItems"></div>
+  <div class="styleActions"><button id="bare">收起软装</button><button id="styleAll">全部摆上</button></div>
+ </section>
  <div class="chooser">
   <select id="pieces" aria-label="选择家具"></select>
   <button id="aimPiece" title="定位家具" aria-label="定位家具"><svg><use href="#location"/></svg></button>
@@ -97,7 +106,7 @@
   <select id="distance" aria-label="每步距离"><option value="5">5 cm</option><option value="10" selected>10 cm</option><option value="25">25 cm</option></select>
   <button id="undo">撤销</button><button id="resetPiece">单件复位</button><button id="copyPlan">复制到 B</button><button id="restore">重置方案</button>
  </div>
- <div class="layoutFoot"><div id="layoutStatus" role="status"></div><button id="swapCart" hidden>换三层</button><button id="linkSeats" hidden>桌椅联动</button><button id="quickUndo">撤销</button><button id="empty">隐藏本区</button></div>
+ <div class="layoutFoot"><div id="layoutStatus" role="status"></div><button id="swapCart" hidden>换三层</button><button id="linkSeats" hidden>桌椅联动</button><button id="quickToggle" hidden>隐藏</button><button id="quickUndo">撤销</button><button id="empty">隐藏本区</button></div>
 </dialog>
 <dialog id="help" aria-labelledby="helpTitle">
  <div class="row"><h2 id="helpTitle">漫游说明</h2><button data-close aria-label="关闭"><svg><use href="#close"/></svg></button></div>
@@ -106,6 +115,8 @@
  <p>选「窗外街景」后左右移动，可以比较近楼和远景的视差。「回望房门」展示关门状态，向前靠近时会自动开门。</p>
  <h3>家具试摆</h3>
  <p>长按家具约 0.4 秒，选中后直接拖动，松手保存。试摆时可直接拖另一件家具，划空白处环视。用「精调」或沙发图标打开清单，找回隐藏的家具，按箭头微调位置。<br>长按藤编柜可原地换两层或三层。要同时摆放两款，可先移开当前柜子，再从清单选另一款并点「显示」。<br>圆桌默认带动附近的餐椅，点「桌椅联动」可切换。单独选椅子可拉开或靠桌归位。方案 A、B 独立保存在本机，复制会覆盖另一方案，可撤销。精渲图展示初始布置。</p>
+ <h3>松影 · 客餐厅软装</h3>
+ <p>点沙发图标进入「松影 · 软装」。勾选单件或一键收起、摆上整套。上方可切换三处视角。地毯、落地灯和榕树可以移动。靠垫、搭毯和台面摆件会跟随家具移动、旋转和隐藏，版画固定在墙上。长按任意软装即可单独隐藏。</p>
  <h3>按实拍重建 · 尺寸待校准</h3>
  <p>沙发框架宽 270 厘米，含扶手宽 300 厘米，深 100 厘米，高 90 厘米。藤编柜窄边 30 厘米、深 40 厘米，两层高 56.3 厘米，三层高 86 厘米。圆边几直径 40 厘米，高 50 厘米。<br>餐桌直径 120 厘米，高 75 厘米。绳编椅为 50 × 48 × 78.5 厘米，全木椅座宽 45 厘米，其他椅子按图片比例估算。阳台桌为 120 × 80 厘米。一楼两张床宽 1.8 米，二楼床宽 2 米。飘窗进深、床边过道和厨房高低台按照片估算，楼层高差暂估 2.95 米。</p>
  <div class="legend"><i></i><span>入户门的门面和锁具、楼梯转角尺寸还需核对。窗外的楼群和道路按视频估算位置，以三维场景呈现。楼距、层高和道路走向仍为近似值。</span></div>

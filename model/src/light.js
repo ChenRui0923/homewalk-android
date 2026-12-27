@@ -54,7 +54,7 @@ export function shade(flat){
   // MSAA can extrapolate the depth of an almost edge-on panel past an
   // opaque wall. Use slope bias for room and cabinet panels only. No
   // constant depth shift on head-on surfaces, flooring or glass.
-  if(g.type==='BoxGeometry'&&!wood){
+  if(g.type==='BoxGeometry'&&!wood&&!o.userData.floorCovering){
    const {width,height,depth}=g.parameters
    if(Math.max(width,height,depth)>.45){
     m.polygonOffset=true

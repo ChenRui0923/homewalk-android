@@ -44,7 +44,7 @@ export function initial(o){
  return {x:o.x,z:o.z,angle:0,visible:!o.hidden,color:0}
 }
 export function collision(item,next,list,plan,lower,upper){
- if(!next.visible)return ''
+ if(!next.visible||item.locked)return ''
  const a=footprint(item,next),[l,r,f,b]=a.bounds
  const area=item.up?[-5.798,-2.19,-4.4,-.14]:
    item.view===6?[-5.798,-2.19,-2.05,.96]:
@@ -61,9 +61,10 @@ export function collision(item,next,list,plan,lower,upper){
   for(const opening of [[-2.1,-1.335,1.08,1.99],[-2.1,-1.335,4.04,4.90],[1.34,2.06,3.82,4.9]])
    if(overlaps(a,wall(opening)))return '请留出门口通道'
  }
+ if(item.rug)return ''
  for(const other of Object.values(list)){
   const state=plan[other.id]
-  if(item===other||item.up!==other.up||!state.visible)continue
+  if(other.locked||other.rug||item===other||item.up!==other.up||!state.visible)continue
   const shape=footprint(other,state)
   if(!overlaps(a,shape))continue
   if(item.id==='table'&&other.id.startsWith('stool')&&nested(a,shape))continue

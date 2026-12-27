@@ -31,6 +31,7 @@ function save(o,trace){
   else if(c===house.list.sofa.g)kind=1
   else if(c===house.list.cart3.g)kind=4
   else if(c===house.list.cart2.g)kind=5
+  else if(c.userData.piece?.decor)kind=6
   else if(Object.values(house.list).some(k=>k.g===c))kind=2
  }
  const vertices=new Float32Array(count*8)
@@ -46,6 +47,7 @@ function save(o,trace){
  if(process.env.RENDER){
   if(m.map?.isDataTexture&&data.tex&&!generated.has(data.tex))writePattern(m.map)
   data.finish=m.name
+  if(m.emissive?.getHex())data.emission=m.emissive.toArray().map(v=>v*m.emissiveIntensity)
   for(let c=o;c;c=c.parent)if(c.userData.piece)data.piece=c.userData.piece.name
  }
  if(trace){

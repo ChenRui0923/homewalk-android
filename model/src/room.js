@@ -1,3 +1,4 @@
+import {decor} from './decor.js'
 import {district} from './district.js'
 import * as T from 'three'
 import {Reflector} from 'three/addons/objects/Reflector.js'
@@ -215,21 +216,24 @@ export function room(scene){
  const {rects:bedrooms,upper}=extra('卧室',buildBedrooms)
  corners.push(...entrance,...bedrooms,[-2.20,-2.01,4.04,4.193],[-2.20,-2.01,4.867,4.9])
  const list={}
- for(const item of furniture){
+ for(const item of [...furniture,...decor]){
   const g=new T.Group(),o=item.make()
   g.visible=!item.hidden
-  g.name=item.name;g.add(o);g.position.set(item.x,0,item.z)
+  g.name=item.name;g.add(o);g.position.set(item.x,item.y||0,item.z)
   // The four chairs store dimensions in seat coordinates. Existing pieces
   // use their axis-aligned dimensions at the original placement.
   const pivot=item.seat?g:o
   pivot.rotation.y=item.angle*PI/180
   o.traverse(ch=>{if(ch.isMesh)ch.castShadow=ch.receiveShadow=true})
   const {shadow}=kit(g)
-  shadow(0,0,item.w*1.59,item.d*1.37,item.seat?.25:.43)
-  shadow(0,0,item.w*1.23,item.d*1.18,item.seat?.24:.39)
+  if(item.contact)shadow(0,0,item.contact,item.id==='books'?.46:item.contact,.63,.0015)
+  if(!item.locked&&!item.rug){
+   shadow(0,0,item.w*1.59,item.d*1.37,item.seat?.25:.43)
+   shadow(0,0,item.w*1.23,item.d*1.18,item.seat?.24:.39)
+  }
   if(item.alternate)for(const xx of [-.17,.17])for(const zz of [-.122,.122])shadow(xx,zz,.075,.072,.55)
   if(item.id==="tray")shadow(0,0,.255,.255,.83)
-  if(item.id==="sofa"){for(const xx of [-.365,.36]) for(const zz of [-1.29,0,1.29]){shadow(xx,zz,.38,.46,.49)}}
+  if(item.id==="sofa"){for(const xx of [-.365,.36]) for(const zz of [-1.29,0,1.29]){shadow(xx,zz,.38,.46,.49,.012)}}
   flat.add(g)
   const {make,...spec}=item
   g.userData.piece=spec

@@ -1,3 +1,4 @@
+import {placement,withFloorPieces,decor} from '../src/decor.js'
 import {upgradeLounge,swapCart} from '../src/lounge-layout.js'
 import {seats,arrange,tuck} from '../src/dining-layout.js'
 import {initial,collision,footprint} from '../src/placement.js'
@@ -23,7 +24,7 @@ for(const item of Object.values(list)){
 assert.equal(collision(list['stool-a'],{...plan['stool-a'],x:.49},list,plan,staticRects,upper),'')
 assert(collision(list.dining,{...plan.dining,x:1.8},list,plan,staticRects,upper))
 assert(collision(list['bar-a'],plan['bar-b'],list,plan,staticRects,upper))
-assert.equal(Object.keys(plan).length,24)
+assert.equal(Object.keys(plan).length,36)
 const check=(o,s,p)=>collision(o,s,list,p,staticRects,upper)
 assert(plan.cart2.visible&&!plan.cart3.visible&&plan.tray.visible)
 assert(check(list.cart3,{...plan.cart3,visible:true},plan))
@@ -42,9 +43,18 @@ assert(upgraded.cart2.visible&&upgraded.tray.visible&&!upgraded.cart3.visible)
 const custom=structuredClone(plan)
 custom.sofa.z+=.11
 custom.sofa.x-=.22
-upgradeLounge(custom,{sofa:custom.sofa},list,check)
+withFloorPieces(custom,list,check,()=>upgradeLounge(custom,{sofa:custom.sofa},list,check))
 assert(Math.abs(custom.cart2.z-plan.cart2.z-.11)<1e-6)
 assert(Math.abs(custom.tray.x-plan.tray.x+.22)<1e-6)
+assert.equal(decor.length,12)
+assert(!custom.floorLamp.visible&&custom.sofa.visible&&custom.tray.visible)
+assert(Math.abs(placement(list.fern,list,high).y-.856)<1e-6)
+assert(!placement(list.fern,list,{...high,cart3:{...high.cart3,visible:false}}).visible)
+assert(!placement(list.olive,list,{...plan,sofa:{...plan.sofa,visible:false}}).visible)
+const spun=placement(list.branches,list,{...plan,dining:{...plan.dining,x:.18,angle:90}})
+assert(Math.abs(spun.x-.24)<1e-6&&Math.abs(spun.z-3.034)<1e-6&&spun.angle===90)
+assert(!check(list.rug,plan.rug,plan))
+assert(!check(list.trial,{...plan.trial,visible:true},plan))
 assert.deepEqual(seats.map(o=>o.cord),[true,false,true,false])
 assert.equal(Object.values(list).filter(o=>o.seat).length,4)
 assert.equal(Object.keys(plan).filter(id=>id.startsWith('bar-')).length,2)
@@ -70,7 +80,7 @@ for(const [i,seat] of seats.entries()){
  assert(collision(chair,{...at,angle:180},list,plan,staticRects,upper))
 }
 console.log('Placement verified for',Object.keys(plan).length,'pieces')
-const rects=staticRects.concat(Object.values(list).filter(o=>!o.hidden&&!o.up).map(o=>o.bounds))
+const rects=staticRects.concat(Object.values(list).filter(o=>!o.hidden&&!o.up&&!o.locked&&!o.rug).map(o=>o.bounds))
 upper.push(...Object.values(list).filter(o=>o.up).map(o=>o.bounds))
 const valid=(x,z,y)=>walk(x,z,y,.173,rects,upper),n=20
 const id=(x,z,y)=>x*1e6+z*1e3+Math.round(y*20)

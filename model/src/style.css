@@ -233,3 +233,38 @@ nav.glass button{padding:0 clamp(11px,1.33vw,24px);font-size:14px}
 #layoutStatus{flex:1}
 #layout.blocked #layoutStatus{color:#a53016}
 @media(max-width:380px){#layout .plans button{padding:0 7px}#layout h2{font-size:16px}}
+
+/* The room checklist replaces the precision tools, keeping the scene visible. */
+#layout .styleTabs,#layout .styleViews,#layout .styleActions{display:flex;gap:5px}
+#layout .styleTabs{background:#ede9df;padding:3px;border-radius:13px;margin:10px 0}
+#layout .styleTabs button,#layout #styling button{flex:1;font-size:13px;border-radius:10px;height:34px}
+#layout .styleTabs button[aria-pressed=true]{color:#304b3a;background:#fffdf8;box-shadow:0 2px 4px #352e2310;font-weight:600}
+#layout .styleViews button{color:#455e4c;gap:4px}
+#layout .styleViews button[aria-pressed=true]{font-weight:650;background:#ede9df}
+#layout .styleViews button:before{content:'◎';font-size:16px}
+#styleItems{display:grid;grid-auto-rows:max-content;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;margin:6px 0 10px}
+#layout #styleItems button{justify-content:start;gap:7px;padding:0 8px;background:#f0ece4;white-space:nowrap;color:#605a51;font-size:13px}
+#layout #styleItems button:before{content:'';width:15px;height:15px;border-radius:50%;box-shadow:inset 0 0 0 1px #b4afa4;text-align:center;line-height:15px;font-size:11px}
+#layout #styleItems button[aria-pressed=true]{color:#304d3c;background:#e6ebdf}
+#layout #styleItems button[aria-pressed=true]:before{content:'✓';color:white;background:#526a53;box-shadow:none}
+#layout .styleActions button{background:#eae4d9}
+#layout #styleAll,#layout.quick #quickToggle{color:white;background:#475c4c}
+#layout.quick #quickToggle{border-radius:15px;padding:7px 12px}
+#layout .styleActions{margin-bottom:9px}
+#layout.quick .styleTabs,#layout.quick #styling,#layout.styling :is(.chooser,.details,.tools,.positioner,#empty,#swapCart,#linkSeats,#quick),#layout.accessory :is(.positioner,.quickTurn,#distance,#orientation,#resetPiece),#layout.decor :is(.swatches,#finishName){display:none}
+#layout.styling #quickUndo{display:flex;color:#405f4c;padding:5px 8px;height:32px}
+@media(max-width:760px) and (orientation:portrait){
+ #layout.styling{max-height:57.5dvh;overflow-y:auto;padding:10px 13px;overscroll-behavior:contain}
+ #layout.styling .styleTabs{margin:5px 0}
+ #layout.styling #styleItems button{height:clamp(30px,9dvh - 37px,34px)}
+ #layout.styling #styleItems{max-height:calc(57.5dvh - 212px);gap:4px;margin:4px 0 7px;min-height:65px;overflow:auto;overscroll-behavior:contain}
+}
+@media(max-height:750px) and (orientation:portrait), (max-height:530px) and (orientation:landscape){
+ #layout.styling .styleTabs{margin:3px 0}
+ #layout.styling .styleViews button,#layout.styling .styleTabs button,#layout.styling .styleActions button{height:29px}
+ #layout.styling .styleActions{margin-bottom:4px}
+ #layout.styling #styleItems{max-height:calc(57.5dvh - 190px);gap:3px;overflow-y:auto;overscroll-behavior:contain}
+}
+@media(max-height:530px) and (orientation:landscape){
+ #layout.styling #styleItems{max-height:calc(100dvh - 234px);min-height:64px}
+}

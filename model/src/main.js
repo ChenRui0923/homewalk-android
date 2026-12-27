@@ -54,6 +54,13 @@ function boot(){
  scene.add(hemi,sky)
  const {flat,staticRects,upper,list}=room(scene)
  shade(flat)
+ // Keep both lights registered: switching a piece off only zeros its power,
+ // so trying different combinations doesn't compile new shader variants.
+ const lamps=[['floorLamp',1.317,.39,1.46],['lantern',.195,.068,.79]].map(([id,h,power,range])=>{
+   const light=new T.PointLight(0xffc385,0,range,2)
+   scene.add(light)
+   return {piece:list[id].g,light,h,power}
+ })
  const door=addLandingDoor(flat,materials()),action=$('#doorAction')
  const reverse=15
  let gate=0
@@ -147,7 +154,13 @@ function boot(){
     if(item.id==='sofa'){
       x=-1.32;z=state.z;clearPosition();sofaView=true
     }
-    if(item.alternate||item.id==='tray'){
+    if(item.id==='console'||item.host==='console'||item.id==='tree'){
+      x=.71;z=state.z;clearPosition();sofaView=item.id==='console'
+    }
+    if(item.id==='print'||item.host==='sofa'||item.id==='floorLamp'||item.id==='rug'){
+      x=-1.32;z=Math.min(1.19,state.z);clearPosition()
+    }
+    if(item.alternate||item.id==='tray'||item.host==='tray'||item.host==='cart2'){
       // Look from the aisle rather than through the armrest.
       const a=state.angle*PI/180
       x=state.x-1.35*Math.cos(a);z=state.z+1.35*Math.sin(a)
@@ -158,7 +171,8 @@ function boot(){
     if(item.id==='side-north'){x=-3.15;z=7.481;clearPosition()}
     const dx=x-state.x,dz=z-state.z
     yaw=Math.atan2(dx,dz)
-    pitch=-Math.atan2(1.48-(item.id==='console'?.24:.53),Math.max(.24,Math.hypot(dx,dz)))
+    const height=item.aim??(item.host?(state.y||0)+.13:item.id==='console'||item.id==='sofa'?.72:item.rug?.01:.53)
+    pitch=-Math.atan2(1.48-height,Math.max(.24,Math.hypot(dx,dz)))
     dirty=true
   }
  })
@@ -324,6 +338,10 @@ function boot(){
    rooms3d['开放厨房'].visible=!above
    rooms3d['入户玄关'].visible=!above
    rooms3d['洗衣阳台'].visible=!above
+   for(const {piece,light,h,power} of lamps){
+     light.intensity=piece.visible&&!above?power:0
+     light.position.copy(piece.position);light.position.y+=h
+   }
    renderer.render(scene,camera);dirty=false
  }
  T.DefaultLoadingManager.onLoad=()=>{

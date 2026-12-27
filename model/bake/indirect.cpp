@@ -70,10 +70,12 @@ RTCScene scene;
 // The two carts are alternatives at one location. Both see the sofa
 // and their own shelves, but neither casts a shadow on the other.
 inline unsigned geometryMask(unsigned kind){
- return kind==0?1:kind==4?4:kind==5?8:2;
+ // Styling may receive shadows from furniture but must never imprint on
+ // the original upholstery or timber when switched off.
+ return kind==6?16:kind==0?1:kind==4?4:kind==5?8:2;
 }
 inline unsigned lightingMask(unsigned kind){
- return kind==0?1:kind==4?7:11;
+ return kind==6?27:kind==0?1:kind==4?7:11;
 }
 inline bool visible(V p,V v,unsigned mask){
  RTCRay ray={p.x,p.y,p.z,.00015f,v.x,v.y,v.z,0,.99998f,mask,0,0};

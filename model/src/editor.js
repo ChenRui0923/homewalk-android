@@ -1,3 +1,4 @@
+import {decor,anchor,placement,withFloorPieces} from './decor.js'
 import * as T from 'three'
 import {seats,arrange,tuck} from './dining-layout.js'
 import {upgradeLounge,swapCart} from './lounge-layout.js'
@@ -6,6 +7,7 @@ import {initial,footprint,collision,overlaps} from './placement.js'
 const key='homewalk-layout-2'
 const byId=id=>document.getElementById(id)
 const topics=[
+ ['软装',decor.map(o=>o.id)],
  ['客厅',['sofa','cart2','cart3','tray','console','trial']],['餐厨',['dining',...seats.map(o=>o.id),'bar-a','bar-b']],
  ['窗边茶区',['table','chair','stool-a','stool-b']],
  ['餐厅旁卧室',['office','bed-north','side-north']],
@@ -51,7 +53,7 @@ function marker(scene){
  shape.visible=false
  return (item,state,active,error=false)=>{
   paint.color.setHex(error?0xff8266:0xffd991)
-  shape.visible=!!(active&&state.visible)
+  shape.visible=!!(active&&!item.locked&&state.visible)
   if(!shape.visible)return
   shape.position.set(state.x,item.up?2.961:.011,state.z)
   shape.rotation.y=footprint(item,state).yaw
@@ -81,6 +83,14 @@ export function editor({list,flat,scene,camera,staticRects,upper,sync,focus,head
   }
   select.append(group)
  }
+ const checklist=new Map()
+ for(const {id,name} of decor){
+  const b=document.createElement('button')
+  b.textContent=name
+  b.dataset.decor=id
+  checklist.set(id,b)
+  byId('styleItems').append(b)
+ }
  const legacy=read('residence-f1-v1')
  for(const o of items){
   for(let i=0;i<2;i++){
@@ -99,13 +109,18 @@ export function editor({list,flat,scene,camera,staticRects,upper,sync,focus,head
   for(const s of seats)if(!saved?.plans?.[i]?.[s.id]){
    plan[s.id]={...plan[s.id],...tuck(s,plan.dining),visible:plan.dining.visible}
   }
-  upgradeLounge(plan,saved?.plans?.[i],list,blocked)
-  for(const o of [...seats.map(s=>list[s.id]),...items.filter(o=>!o.seat)])
-   if(blocked(o,plan[o.id],plan))plan[o.id].visible=false
+  withFloorPieces(plan,list,blocked,()=>{
+   upgradeLounge(plan,saved?.plans?.[i],list,blocked)
+   for(const o of [...seats.map(s=>list[s.id]),...items.filter(o=>!o.seat)])
+    if(blocked(o,plan[o.id],plan))plan[o.id].visible=false
+  })
  }
  const current=()=>plans[slot][item.id]
+ const placed=o=>placement(o,list,plans[slot])
+ const styling=()=>dialog.classList.contains('styling')
+ const hint=o=>o.host?'随'+list[anchor(o,plans[slot])].name+'摆放':o.wall?'固定于沙发背景墙':'拖动家具，划空白处环视'
  const zone=()=>topics.find(([,ids])=>ids.includes(item.id))[1]
- const note='拖动家具，划空白处环视'
+ const styleHint='点选单件，可切换上方视角查看'
  const link=byId('linkSeats'),quick=byId('quick'),swap=byId('swapCart')
  let linked=true,grab=null
  function compact(value){
@@ -120,9 +135,23 @@ export function editor({list,flat,scene,camera,staticRects,upper,sync,focus,head
   const other=list[item.alternate],state=plans[slot][other.id]
   return state.visible&&overlaps(footprint(item,s),footprint(other,state))
  }
- function update(message=note,error=false){
+ function update(message=styling()?styleHint:hint(item),error=false){
   const s=current(),finish=colors[item.id]
-  outlines(item,s,dialog.open,error)
+  dialog.classList.toggle('accessory',!!item.locked)
+  dialog.classList.toggle('decor',!!item.decor)
+  outlines(item,s,dialog.open&&!styling(),error)
+  const toggle=byId('quickToggle')
+  toggle.hidden=!dialog.classList.contains('quick')||!item.decor
+  toggle.textContent=s.visible?'隐藏':'显示'
+  const plan=plans[slot]
+  for(const [id,b] of checklist){
+   b.setAttribute('aria-pressed',plan[id].visible)
+   b.disabled=!!list[id].host&&!plan[anchor(list[id],plan)].visible
+   b.title=b.disabled?'请先显示承托家具':hint(list[id])
+  }
+  for(const b of dialog.querySelectorAll('[data-look]'))b.setAttribute('aria-pressed',b.dataset.look===item.id)
+  byId('bare').disabled=decor.every(o=>!plan[o.id].visible)
+  byId('styleAll').disabled=decor.every(o=>plan[o.id].visible)
   swap.hidden=!item.alternate||!s.visible||plans[slot][item.alternate].visible
   if(!swap.hidden)swap.textContent=item.id==='cart2'?'换三层':'换两层'
   link.hidden=item.id!=='dining'
@@ -148,17 +177,17 @@ export function editor({list,flat,scene,camera,staticRects,upper,sync,focus,head
   status.textContent=persisted?message:'无法保存到本机，本次操作仍有效'
  }
  function pose(o,state){
-  o.g.position.x=state.x;o.g.position.z=state.z
+  o.g.position.set(state.x,state.y??o.y??0,state.z)
   o.g.rotation.y=o.angle0+state.angle*Math.PI/180
  }
  function syncPlan(message){
   const down=staticRects.slice(),up=upper.slice()
   for(const o of items){
-    const state=plans[slot][o.id],g=o.g
+    const state=placed(o),g=o.g
     g.visible=state.visible
     pose(o,state)
     colors[o.id].apply(state.color)
-    if(!g.visible)continue
+    if(!g.visible||o.locked||o.rug)continue
     const shape=footprint(o,state)
     const bounds=shape.bounds;bounds.shape=shape
     ;(o.up?up:down).push(bounds)
@@ -180,7 +209,7 @@ export function editor({list,flat,scene,camera,staticRects,upper,sync,focus,head
   for(const [id,state] of Object.entries(changed)){
    const error=blocked(list[id],state,candidate)
    if(error)return {error}
-   if(grab&&state.visible&&nearPlayer(list[id],footprint(list[id],state)))
+   if(grab&&!item.rug&&state.visible&&nearPlayer(list[id],footprint(list[id],state)))
     return {error:'请给自己留出站立空间'}
   }
   return {changed}
@@ -195,12 +224,13 @@ export function editor({list,flat,scene,camera,staticRects,upper,sync,focus,head
  }
  function choose(o,pan=true){
   item=o;update()
-  if(pan)focus(o,current())
+  if(pan)focus(o,placed(o))
   else sync()
  }
  function open(hit){
    if(dialog.open)return
    const [view,upperLevel]=onOpen(!!hit)
+   styleMode(false)
    compact(!!hit)
    document.body.classList.add('arranging')
    dialog.show()
@@ -214,7 +244,33 @@ export function editor({list,flat,scene,camera,staticRects,upper,sync,focus,head
    outlines(item,current(),false)
    sync()
  }
- quick.onclick=()=>{compact(!dialog.classList.contains('quick'));sync()}
+ quick.onclick=()=>{compact(!dialog.classList.contains('quick'));update();sync()}
+ function styleMode(value){
+   dialog.classList.toggle('styling',value)
+   byId('styling').hidden=!value
+   byId('editDecor').setAttribute('aria-pressed',value)
+   byId('editFurniture').setAttribute('aria-pressed',!value)
+ }
+ byId('editDecor').onclick=()=>{
+   styleMode(true)
+   choose(list.sofa)
+ }
+ byId('editFurniture').onclick=()=>{styleMode(false);update();sync()}
+ function toggleStyle(id,visible){
+   const plan=plans[slot],candidate={...plan},skipped=[]
+   for(const o of decor){
+    if(id&&id!==o.id)continue
+    const next={...plan[o.id],visible}
+    if(blocked(list[o.id],next,candidate)){skipped.push(o.name);continue}
+    candidate[o.id]=next
+   }
+   remember()
+   plans[slot]=candidate
+   syncPlan(skipped.length?'空间不足 · '+skipped.join('、')+'未摆放':id?
+    (visible?'已摆上':'已收起')+list[id].name:visible?'已摆上软装，摆件随家具显示':'已收起软装，家具位置保留')
+ }
+ byId('styleAll').onclick=()=>toggleStyle(null,true)
+ byId('bare').onclick=()=>toggleStyle(null,false)
  link.onclick=()=>{linked=!linked;update(linked?'移动或旋转圆桌时，近旁餐椅跟随':'只移动圆桌，椅子留在原位')}
  select.onchange=()=>choose(list[select.value])
  byId('aimPiece').onclick=()=>choose(item)
@@ -229,6 +285,7 @@ export function editor({list,flat,scene,camera,staticRects,upper,sync,focus,head
    syncPlan(item.name+' · 高 '+(to==='cart2'?'56.3':'86')+' cm')
  }
  swap.onclick=replaceCart
+ byId('quickToggle').onclick=()=>byId('visibility').click()
  byId('visibility').onclick=()=>replacesOther()?replaceCart():modify({visible:!current().visible})
  byId('resetPiece').onclick=()=>{
    const base=initial(item)
@@ -240,7 +297,7 @@ export function editor({list,flat,scene,camera,staticRects,upper,sync,focus,head
    for(const id of zone())plans[slot][id].visible=false
    syncPlan('已隐藏本区家具，可撤销')
  }
- byId('restore').onclick=()=>{remember();plans[slot]=fresh();syncPlan('已恢复本方案，可撤销');focus(item,current())}
+ byId('restore').onclick=()=>{remember();plans[slot]=fresh();syncPlan('已恢复本方案，可撤销');focus(item,placed(item))}
  byId('copyPlan').onclick=()=>{
   remember()
   plans[1-slot]=JSON.parse(JSON.stringify(plans[slot]))
@@ -255,6 +312,8 @@ export function editor({list,flat,scene,camera,staticRects,upper,sync,focus,head
  dialog.addEventListener('click',e=>{
    const d=e.target.closest('button')?.dataset
    if(!d)return
+   if('look' in d)choose(list[d.look])
+   if('decor' in d)toggleStyle(d.decor,!plans[slot][d.decor].visible)
    if('slot' in d){slot=+d.slot;syncPlan('已切换到方案 '+(slot?'B':'A'))}
    if('color' in d)modify({color:+d.color})
    if('turn' in d)modify({angle:(current().angle+360+Number(d.turn))%360})
@@ -296,9 +355,16 @@ export function editor({list,flat,scene,camera,staticRects,upper,sync,focus,head
    }
    cast(x,y)
   }
-  if(!target)return false
+  if(!target||styling()&&dialog.open)return false
+  // Drag the underlying furniture by its trim while editing. In walk mode a
+  // deliberate hold selects the ornament itself. Keep bare rug swipes free.
+  if(dialog.open){
+    if(target.rug&&target!==item||target.wall)return false
+    if(target.host)target=list[anchor(target,plans[slot])]
+  }
   if(dialog.open)choose(target,false)
   else open(target)
+  if(target.locked)return true
   // Anchor the original pointer ray at the selected height, including
   // offset hits. A near-horizontal ray instead uses screen displacement.
   const plane=new T.Plane(new T.Vector3(0,1,0),-hit.point.y)
@@ -329,7 +395,10 @@ export function editor({list,flat,scene,camera,staticRects,upper,sync,focus,head
    grab.changed=result.changed
    grab.last=result.changed[item.id]
   }
-  for(const [id,s] of Object.entries(grab.changed||{}))pose(list[id],s)
+  if(grab.changed){
+   const preview={...plans[slot],...grab.changed}
+   for(const o of items)if(o.host||o.id in grab.changed)pose(o,placement(o,list,preview))
+  }
   const now=grab.last||start
   outlines(item,now,true,!!error)
   status.textContent=error||'移动 '+Math.round(Math.hypot(now.x-start.x,now.z-start.z)*100)+' cm · 松开保存'
