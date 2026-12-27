@@ -13,7 +13,7 @@ let nodes=0,indices=0,meshes=[],chunks=[],lights=[]
 function save(o,trace){
  const m=o.material,g=o.geometry,{position:p,normal:n,uv}=g.attributes,count=p.count
  const v=new T.Vector3(),mat=new T.Matrix3().getNormalMatrix(o.matrixWorld)
- let kind=0
+ let kind=o.userData.contactOnly?2:0
  for(let c=o;c;c=c.parent){
   if(c===house.list.trial.g)kind=3
   else if(c===house.list.sofa.g)kind=1

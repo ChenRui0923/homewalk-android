@@ -65,19 +65,43 @@
  <button data-view="15">回望房门</button><button data-view="8">主卧</button><button data-view="10">主卫</button></div>
 </dialog>
 <dialog id="layout" aria-labelledby="layoutTitle">
- <div class="row"><h2 id="layoutTitle">家具布置</h2><button data-close aria-label="关闭"><svg><use href="#close"/></svg></button></div>
- <p>开关家具，比较通道和视线的变化。</p>
- <label>棕色油蜡皮沙发<input type="checkbox" id="sofa" checked></label>
- <label>阳台桌椅 <small>120 × 80 cm</small><input type="checkbox" id="alcove" checked></label>
- <label>圆茶几 <small>试摆 · 直径 69 cm</small><input type="checkbox" id="trial"></label>
- <div class="formFoot"><button id="empty">隐藏客厅家具</button><button id="restore">恢复实拍布置</button></div>
- <p class="note">布置保存在本机。切换后，部分地面阴影及精渲图仍保留原布置。</p>
+ <div class="row"><h2 id="layoutTitle">家具试摆</h2>
+  <div class="plans"><button data-slot="0">方案 A</button><button data-slot="1">方案 B</button></div>
+  <button data-close>完成</button>
+ </div>
+ <div class="chooser">
+  <select id="pieces" aria-label="选择家具"></select>
+  <button id="aimPiece" title="定位家具" aria-label="定位家具"><svg><use href="#location"/></svg></button>
+  <button id="visibility">隐藏</button>
+ </div>
+ <div class="details"><span id="measures"></span><span id="orientation"></span><span id="finishName"></span>
+  <div class="swatches" role="group" aria-label="更换颜色">
+   <button data-color="0" aria-label="原色">原</button><button data-color="1" aria-label="浅色" title="浅色"></button><button data-color="2" aria-label="暖色" title="暖色"></button><button data-color="3" aria-label="自然色" title="自然色"></button><button data-color="4" aria-label="深色" title="深色"></button>
+  </div>
+ </div>
+ <div class="positioner">
+  <button data-turn="15" aria-label="逆时针转 15 度"><svg><use href="#redo"/></svg>15°</button>
+  <div class="nudges">
+   <button data-move="90" aria-label="左移"><svg><use href="#arrow"/></svg></button>
+   <button data-move="0" aria-label="向远处移动"><svg><use href="#arrow"/></svg></button>
+   <button data-move="180" aria-label="向近处移动"><svg><use href="#arrow"/></svg></button>
+   <button data-move="-90" aria-label="右移"><svg><use href="#arrow"/></svg></button>
+  </div>
+  <button data-turn="-15" aria-label="顺时针转 15 度"><svg><use href="#redo"/></svg>15°</button>
+ </div>
+ <div class="tools">
+  <select id="distance" aria-label="每步距离"><option value="5">5 cm</option><option value="10" selected>10 cm</option><option value="25">25 cm</option></select>
+  <button id="undo">撤销</button><button id="resetPiece">单件复位</button><button id="copyPlan">复制到 B</button><button id="restore">重置方案</button>
+ </div>
+ <div class="layoutFoot"><div id="layoutStatus" role="status"></div><button id="empty">隐藏本区</button></div>
 </dialog>
 <dialog id="help" aria-labelledby="helpTitle">
  <div class="row"><h2 id="helpTitle">漫游说明</h2><button data-close aria-label="关闭"><svg><use href="#close"/></svg></button></div>
  <h3>在家里走动</h3>
  <p>拖动画面环视，用左下角摇杆、WASD 或方向键移动。按 Q / E 转向，按 V 切换人称，按 R 回到起点。下方地点可以直接跳转。</p>
  <p>选「窗外街景」后左右移动，可以比较近楼和远景的视差。「回望房门」展示关门状态，向前靠近时会自动开门。</p>
+ <h3>家具试摆</h3>
+ <p>点沙发图标，再点画面里的家具，或用清单定位。箭头沿当前视线前后左右移动。方案 A、B 独立保存在本机，复制会覆盖另一方案，可撤销。精渲图展示初始布置。</p>
  <h3>按实拍重建 · 尺寸待校准</h3>
  <p>阳台桌为 120 × 80 厘米。一楼两张床宽 1.8 米，二楼床宽 2 米。飘窗进深、床边过道和厨房高低台按照片估算，楼层高差暂估 2.95 米。</p>
  <div class="legend"><i></i><span>入户门的门面和锁具、楼梯转角尺寸还需核对。窗外的楼群和道路按视频估算位置，以三维场景呈现。楼距、层高和道路走向仍为近似值。</span></div>

@@ -8,6 +8,7 @@ import {buildStairs} from './stairs.js'
 import {buildBedrooms} from './bedrooms.js'
 import {buildKitchen,kitchenBay} from './kitchen.js'
 import {buildLaundry} from './laundry.js'
+import {createDiningTable,createBarChair} from './seating.js'
 import {createSofa} from './sofa.js'
 import {createChair,createTable,createStool} from './alcove.js'
 
@@ -104,15 +105,34 @@ function media(g,m){
  p.moveTo(-2.04,-2.10);p.lineTo(-1.48,-2.10)
  p.bezierCurveTo(-1.82,-2.09,-1.903,-1.91,-1.903,-1.61)
  p.lineTo(-1.903,.969);p.quadraticCurveTo(-1.903,1.078,-2.04,1.078);p.closePath()
- const panel=add(g,new T.ExtrudeGeometry(p,{depth:1.48,bevelEnabled:false,curveSegments:22}),trim,0,2.045,0)
+ const panel=add(g,new T.ExtrudeGeometry(p,{depth:1.48,bevelEnabled:false,curveSegments:22}),trim.clone(),0,2.045,0)
  panel.userData.large=true;panel.rotation.x=half
+ const start=g.children.length
  box(.435,.225,3.018,-1.808,.132,-.468,darkWood,.025)
  box(.365,.04,2.94,-1.837,.02,-.468,frame)
  for(let i=0;i<5;i++)box(.023,.202,.592,-1.588,.136,-1.662+i*.596,darkWood,.004)
  box(.069,.004,.18,-1.85,.246,-.425,frame,.002)
  shadow(-1.775,-.4,1.05,4.29,.49)
+ const parts=g.children.slice(start),consoleUnit=new T.Group()
+ consoleUnit.position.set(-1.808,0,-.468)
+ consoleUnit.name='电视柜'
+ for(const mesh of parts){mesh.position.x+=1.808;mesh.position.z+=.468;consoleUnit.add(mesh)}
+ consoleUnit.userData.piece={id:'console',name:'电视柜',view:0,w:.465,d:3.018}
+ g.add(consoleUnit)
  const x=-1.855,y=1.29,z=-.438
- box(.053,1.058,1.884,x,y,z,frame,.009)
+ const h=1.058,w=1.884
+ box(.053,h,w,x,y,z,frame,.009).userData.contactOnly=true
+ // The TV is only 21.5 mm from the plaster. Use its actual silhouette for a
+ // per-pixel penumbra, independent of diagonal splits in the plaster mesh.
+ panel.material.onBeforeCompile=s=>{
+  s.vertexShader='varying vec2 tvOffset;\n'+s.vertexShader.replace('#include <begin_vertex>',`
+    #include <begin_vertex>
+    tvOffset = (modelMatrix*vec4(position,1.)).zy - vec2(${z},${y});`)
+  s.fragmentShader='varying vec2 tvOffset;\n'+s.fragmentShader.replace('#include <opaque_fragment>',`
+    vec2 outsideTV = max(abs(tvOffset)-vec2(${w/2},${h/2}),0.);
+    outgoingLight *= 1.-.31*exp(-dot(outsideTV,outsideTV)/.0046);
+    #include <opaque_fragment>`)
+ }
  const shader={...Reflector.ReflectorShader,fragmentShader:Reflector.ReflectorShader.fragmentShader.replace('blendOverlay( base.rgb, color )','vec3(0.003,0.004,0.006) + min(base.rgb, vec3(1.4))*vec3(.055,.058,.066)')}
  const screen=new Reflector(new T.PlaneGeometry(1.863,1.04),{textureWidth:720,textureHeight:422,clipBias:.003,multisample:0,shader})
  const draw=screen.onBeforeRender
@@ -152,11 +172,14 @@ function storage(g,m){
 }
 
 export const furniture=[
- {id:'sofa',name:'皮沙发',make:createSofa,x:1.498,z:-.405,angle:-90,w:.963,d:2.835},
- {id:'table',name:'窗边胡桃木桌',make:createTable,x:.217,z:-2.926,angle:90,w:.80,d:1.20},
- {id:'chair',name:'绿垫扶手椅',make:createChair,x:1.084,z:-3.09,angle:-75,w:.805,d:.80},
- {id:'stool-a',name:'窗旁方凳',make:createStool,x:.14,z:-3.245,angle:0,w:.32,d:.32},
- {id:'stool-b',name:'桌侧方凳',make:createStool,x:-.403,z:-3.13,angle:0,w:.32,d:.32}
+ {id:'sofa',view:0,name:'油蜡皮沙发',make:createSofa,x:1.498,z:-.405,angle:-90,w:.963,d:2.835},
+ {id:'table',view:1,name:'胡桃木茶桌',make:createTable,x:.217,z:-2.926,angle:90,w:.80,d:1.20},
+ {id:'chair',view:1,name:'实木休闲椅',make:createChair,x:1.079,z:-3.074,angle:-86,w:.72,d:.65},
+ {id:'stool-a',view:1,name:'窗旁方凳',make:createStool,x:.201,z:-3.197,angle:0,w:.32,d:.32},
+ {id:'stool-b',view:1,name:'桌侧方凳',make:createStool,x:-.427,z:-3.163,angle:0,w:.32,d:.32},
+ {id:'dining',view:3,name:'岩板圆餐桌',make:createDiningTable,x:0,z:3.10,angle:0,w:1.20,d:1.20,round:true},
+ {id:'bar-a',view:3,name:'岛台吧椅 · 外侧',make:createBarChair,x:-.108,z:5.399,angle:90,w:.45,d:.44},
+ {id:'bar-b',view:3,name:'岛台吧椅 · 里侧',make:createBarChair,x:-.108,z:6.202,angle:90,w:.45,d:.44}
 ]
 function tryTable(g,m){
  const {cyl,shadow}=kit(g)
@@ -193,11 +216,18 @@ export function room(scene){
   shadow(0,0,item.w*1.23,item.d*1.18,.39)
   if(item.id==="sofa"){for(const xx of [-.365,.36]) for(const zz of [-1.29,0,1.29]){shadow(xx,zz,.38,.46,.49)}}
   flat.add(g)
-  list[item.id]={g,bounds:[item.x-item.w/2,item.x+item.w/2,item.z-item.d/2,item.z+item.d/2]}
+  const {make,...spec}=item
+  g.userData.piece=spec
  }
  const test=new T.Group()
  tryTable(test,m);test.name='圆茶几 · 试摆';test.position.set(.12,0,-.39);flat.add(test)
- list.trial={g:test,bounds:[-.225,.465,-.735,-.045]}
+ test.userData.piece={id:'trial',name:'圆茶几',view:0,w:.69,d:.69,round:true,hidden:true}
+ flat.traverse(g=>{
+   const piece=g.userData.piece
+   if(!piece)return
+   const {id,w,d,view}=piece,{x,z}=g.position
+   list[id]={...piece,g,x,z,angle0:g.rotation.y,up:view===8,bounds:[x-w/2,x+w/2,z-d/2,z+d/2]}
+ })
  district(flat)
- return {flat,upper,stairs,staticRects:[...walls,...corners,[-2.04,-1.575,-2,1.08]],list}
+ return {flat,upper,stairs,staticRects:[...walls,...corners,[-2.04,-1.903,-2,1.08]],list}
 }

@@ -1,6 +1,7 @@
 // 从客厅看，直行是抬高的盥洗区，右转入卧室，左前方上楼。
 // 参照《全览》21–27、60–79 秒和 003447 的转角。尺寸为近似值，单位米。
 import * as T from 'three'
+import {bathroomWall} from './bathroom-window.js'
 import {add,kit,std,basic,path,gradient,PI,half} from './assets.js'
 
 const yTop=2.95, rise=yTop/17, left=-4.11, right=-2.25, axis=(left+right)/2
@@ -376,24 +377,7 @@ function wash(group,m){
  path(group,[[-5.34,1.81,3.93],[-5.34,1.52,3.865],[-5.23,.911,3.88],[-5.345,.616,3.827],[-5.455,.628,3.866],[-5.424,1.193,3.9]],.006,chrome)
  // 01:02–01:05. A single recessed casement above the WC on the right.
  // The left hand shower wall stays solid behind the clear sliding screen.
- const za=2.355,zb=2.931,sill=1.105,head=2.243,midZ=(za+zb)/2
- const midY=(sill+head)/2
- const infill=(a,b,c,d)=>box(.185,d-c,b-a,-5.9525,(c+d)/2,(a+b)/2,tile)
- // Keep the grid on both sides of the aperture aligned with the reveal.
- // T-junctions between unequal grid edges leave hairlines on a phone.
- for(const [y0,y1] of [[.12,sill],[sill,head],[head,2.60]]){
-   infill(2.22,za,y0,y1)
-   infill(zb,4.04,y0,y1)
-   if(y0!==sill)infill(za,zb,y0,y1)
- }
- box(.207,.018,zb-za+.004,-5.942,sill,midZ,mineral,.002)
- for(const zz of [za+.022,zb-.022])box(.056,head-sill,.044,-6.009,midY,zz,frame)
- for(const yy of [sill+.028,head-.022])box(.056,.044,zb-za-.088,-6.009,yy,midZ,frame)
- const sash=std(0x282a2c,.37,.24)
- for(const zz of [za+.057,zb-.057])box(.043,head-sill-.094,.026,-5.996,midY+.003,zz,sash)
- for(const yy of [sill+.063,head-.057])box(.043,.026,zb-za-.14,-5.996,yy,midZ,sash)
- box(.036,.044,.021,-5.957,1.579,za+.05,frame,.004)
- box(.016,.122,.023,-5.937,1.54,za+.05,frame,.006)
+ bathroomWall(group,{tile,frame,stone:mineral},stepUp,2.60,2.22,4.04)
  // One-piece toilet with a rounded front, separate charcoal hinge and glazed lid.
  const footprint=(x0,x1,z,r)=>{
    const sh=new T.Shape();sh.moveTo(x0,z-r);sh.lineTo(x1,z-r)

@@ -158,3 +158,52 @@ nav.glass button{padding:0 clamp(11px,1.33vw,24px);font-size:14px}
 @media(max-height:530px) and (orientation:landscape){
  .shots button{height:clamp(28px,8dvh,38px);min-height:0;padding:0 12px;font-size:13px}
 }
+
+/* Keep the working view exposed while the furniture palette is open. */
+.arranging :is(header,footer,.dock,.stick,#doorAction){display:none}
+#layout{position:fixed;width:356px;max-width:calc(100vw - 20px);max-height:calc(100dvh - 22px);top:50%;right:var(--edge);bottom:auto;left:auto;transform:translateY(-50%);margin:0;background:#fffcf6f7;box-shadow:0 8px 32px #25190730;padding:16px 17px 12px;border:1px solid #fff9;user-select:none}
+#layout :is(.chooser,.positioner,.tools,.details,.swatches,.plans,.nudges){display:flex;align-items:center;justify-content:space-between;gap:5px}
+#layout h2{font:600 18px 'Noto Serif CJK SC',serif}
+#layout .plans{padding:3px;background:#ece8df;border-radius:24px;gap:0}
+#layout .plans button{width:auto;height:29px;font-size:12px;background:transparent;padding:0 11px}
+#layout .plans button[aria-pressed=true]{background:#fffefa}
+#layout [data-close]{background:transparent;font-size:14px;width:auto;color:#405f4c;font-weight:600;padding:0 4px}
+#layout .chooser{margin:13px 0 5px;gap:7px}
+#layout select{min-width:0;font:inherit;color:inherit;outline-offset:1px;border:0;background:#eeeae1;cursor:pointer}
+#layout .chooser>*{height:39px;border-radius:11px;background:#eeeae1}
+#layout #pieces{flex:1;padding:0 8px;font-size:13px;font-weight:550}
+#layout #visibility{padding:0 11px;font-size:13px;background:#4b5f4f;color:white;box-shadow:none}
+#layout #visibility[aria-pressed=true]{color:#504e42;background:#eeeae1;font-weight:400}
+#layout #aimPiece{width:38px}
+#layout .details{height:45px;font-size:12px;color:#716959;padding:0 2px}
+#layout #finishName{margin-left:auto}
+#layout .swatches{gap:3px}
+#layout [data-color]{border:2px solid #fffaf3;width:25px;height:25px;border-radius:50%;background:#e9e4db;font-size:11px}
+#layout [data-color][aria-pressed=true]{box-shadow:0 0 0 1.5px #62543f}
+#layout .positioner button{height:40px;flex:1;gap:3px;border-radius:10px;background:#eeeae1;font-size:12px}
+#layout .nudges{flex:3.1;padding:0 3px;gap:3px}
+#layout .nudges button{background:#475c4c;color:white}
+[data-turn="-15"] svg{transform:scaleX(-1)}
+[data-move="90"] svg{transform:rotate(-90deg)}
+[data-move="180"] svg{transform:rotate(180deg)}
+[data-move="-90"] svg{transform:rotate(90deg)}
+#layout .tools{margin-top:7px;font-size:12px}
+#layout .tools button{height:34px;letter-spacing:0}
+#layout #distance{padding:0 0 0 3px;height:29px;border-radius:7px}
+#layout button:disabled{opacity:.4;cursor:default}
+.layoutFoot{display:flex;align-items:center;justify-content:space-between;border-top:1px solid #43341618;padding-top:4px;margin-top:2px;font-size:12px;color:#716959;gap:6px}
+#empty{height:30px;color:#3d5a47;font-weight:550}
+#layoutStatus{line-height:1.35}
+@media(max-width:760px) and (min-height:531px){
+ #layout{top:auto;bottom:calc(11px + env(safe-area-inset-bottom));right:50%;transform:translateX(50%);width:min(414px,94vw)}
+}
+@media(max-height:530px){
+ #layout{right:10px;padding:10px 13px;width:min(332px,53vw)}
+ #layout .chooser{margin:6px 0 0}
+}
+@media(max-width:370px){
+ #layout{padding:11px}
+ #layout .details,#layout .tools{font-size:11px}
+ #layout [data-color]{width:22px;height:22px}
+ #orientation{display:none}
+}

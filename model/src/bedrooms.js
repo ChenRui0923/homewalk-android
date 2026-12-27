@@ -1,3 +1,5 @@
+import {bathroomWall} from './bathroom-window.js'
+import {createOfficeChair} from './seating.js'
 import {partition} from './laundry.js'
 // The two downstairs bedrooms are separate. The landing, patterned partition and
 // cabinet at the top of the stairs follow 全览 78–84s and 003443_628 8–17s.
@@ -30,6 +32,8 @@ function palette(m){
  const oiled=m.wood.clone();oiled.color.multiplyScalar(1.35)
  const led=basic(0xfff3d8), cream=std(0xf5efe5,.41,0,{emissive:0xffe7c6,emissiveIntensity:.32})
  const flute=std(0x94877c,.49,.25),seam=std(0x6a574c,.65)
+ caramel.name=leather.name='床头软皮'
+ anth.name='书桌椅布面'
  return {...m,alloy,flute,seam,milk,coal,caramel,leather,gold,pale,shell,anth,oiled,led,cream}
 }
 // Soft mattress top with a continuous piped edge. The light mattresses have
@@ -105,8 +109,8 @@ function bed(g,m,z,d,master=false,head0=-5.86){
   box(.01,.058,.021,1.013,.408,.071,m.frame,.005)
   box(.01,.018,.159,1.017,.428,0,m.frame,.005)
  }
- const rect=[head0,center+1.04,z-d/2-.045,z+d/2+.045]
- return rect
+ b.userData.piece={id:master?'bed-up':z>4?'bed-north':'bed-south',w:2.19,d:d+.09,
+   name:master?'主卧床':'双人床',size:master?'床垫 200 × 200 cm':'床垫 180 × 200 cm',view:master?8:z>4?7:6}
 }
 function headwall(g,m,z0,z1,z,w){
  const {box}=kit(g)
@@ -139,7 +143,16 @@ function desk(parent,m,x,z,w,sign,style){
 }
 function chair(parent,m,x,z,sign){
  const g=wrap(parent,x,z,sign===1?0:PI,0,'转椅'),{box,cyl,shadow}=kit(g)
- const cover=sign===1?m.shell:m.anth
+ if(sign===1){
+   const seat=createOfficeChair()
+   seat.rotation.y=-half
+   g.add(seat)
+   g.userData.piece={id:'office',name:'人体工学办公椅',w:.641,d:.64,view:11}
+   shadow(0,0,.92,.92,.52)
+   return
+ }
+ g.userData.piece={id:'swivel',name:'书桌转椅',w:.54,d:.54,view:6}
+ const cover=m.anth
  const rod=m.frame
  for(let i=0;i<5;i++){
   const a=i*TAU/5,r=.256,u=Math.cos(a),v=Math.sin(a)
@@ -292,17 +305,17 @@ function secondary(g,m,rects){
  doorway(g,m,-3.35,-2.46,1.08)
  box(2.50,.054,.019,-4.605,.027,.949,m.wood)
  headwall(g,m,z,.957,-.59,1.8)
- rects.push(bed(g,m,-.59,1.8))
+ bed(g,m,-.59,1.8)
  for(const sign of [-1,1]){
   drape(g,m,mid+1.056*sign,z+.165,.251,2.41,5)
   drape(g,m,mid+.498*sign,z+.086,1.002,2.42,8,true)
  }
  wardrobe(g,m,-2.19,-.16,1.142,3,PI,true)
  desk(g,m,-2.19,-1.375,1.289,-1)
- chair(g,m,-2.957,-1.319,-1)
+ chair(g,m,-3.046,-1.319,-1)
  rects.push([-5.92,-2.19,back,z+.088],
   [-5.94,-5.798,-2.11,.961],[-5.86,-3.35,.96,1.08],[-2.46,-2.19,.96,1.08],
-  [-2.54,-2.18,.11,1.059],[-2.74,-2.19,-2.14,.41],[-3.156,-2.73,-1.581,-1.059],[-2.192,-2.15,-2.1,.96])
+  [-2.54,-2.18,.11,1.059],[-2.74,-2.19,-2.14,.41],[-2.192,-2.15,-2.1,.96])
 }
 // The dressing table meets the FRONT plane of the wardrobe, rather than
 // continuing behind it. Both the narrow window and the bed face +X.
@@ -426,6 +439,12 @@ function bedsideRecess(g,m,rects){
  for(const s of [-1,1])drape(g,m,mid+s*w/4,curtain,w/2,2.276,9,true)
  rects.push([-5.86,a,f,z+.108],[b,-2.19,f,z+.108],[a,b,curtain-.055,z+.108])
 }
+function nightstand(g,start,x,z,up){
+ const parts=g.children.slice(start),unit=wrap(g,x,z,0,0,'床头柜')
+ for(const mesh of parts){mesh.position.x-=x;mesh.position.z-=z;unit.add(mesh)}
+ unit.userData.piece={id:up?'side-up':'side-north',name:'床头柜',view:up?8:7,w:.45,d:up?.352:.414}
+ kit(unit).shadow(0,0,.78,.67,.58)
+}
 function kitchenBedroom(g,m,rects){
  const {box}=kit(g)
  const f=bedsideBay.front
@@ -442,16 +461,17 @@ function kitchenBedroom(g,m,rects){
  headwall(g,m,5.744,f,6.705,1.8)
  box(.012,.084,.167,-5.794,1.034,5.68,m.flute,.004)
  for(const i of [-1,0,1])box(.005,.074,.05,-5.786,1.034,5.68+i*.054,m.seam)
- rects.push(bed(g,m,6.705,1.8))
- chair(g,m,-5.056,5.162,1)
+ bed(g,m,6.705,1.8)
+ chair(g,m,-4.951,5.19,1)
  // Low nightstand between the left edge of the mattress and the display column.
+ const start=g.children.length
  box(.426,.414,.401,-5.572,.215,7.945,m.darkWood,.012)
  box(.441,.024,.412,-5.569,.431,7.945,m.oiled,.006)
  for(const y of [.126,.320])box(.018,.19,.389,-5.353,y,7.945,m.wood,.003)
- rects.push([-5.82,-5.34,7.739,8.153])
+ nightstand(g,start,-5.569,7.945,false)
  pegboard(g,m)
  rects.push([-5.86,-2.19,4.04,4.166],[-5.86,-5.80,4.16,f],[-2.19,-2.10,4.9,f],
-  [-5.86,-5.306,4.16,5.744],[-5.31,pegLeft,4.16,4.67],[pegLeft,-2.19,4.16,pegFront],[-5.309,-4.798,4.891,5.431])
+  [-5.86,-5.306,4.16,5.744],[-5.31,pegLeft,4.16,4.67],[pegLeft,-2.19,4.16,pegFront])
 }
 export function buildBedrooms(m){
  const p=palette(m), rects=[], upper=[]
@@ -630,10 +650,12 @@ function suite(g,m,rects){
  // Walnut desk cut into the headboard run, warm pin-tucked bed and split wardrobe.
  const z=-1.575,d=2.0
  headwall(g,m,-2.669,-.113,z,d)
- rects.push(bed(g,m,z,d,true))
+ bed(g,m,z,d,true)
+ const start=g.children.length
  box(.419,.445,.345,-5.534,.235,-.323,m.darkWood,.016)
  box(.427,.026,.352,-5.534,.456,-.323,m.oiled,.007)
  box(.012,.137,.33,-5.323,.368,-.323,m.wood,.003)
+ nightstand(g,start,-5.534,-.323,true)
  desk(g,m,-5.86,-3.474,1.61,1,'window')
  box(.249,2.417,.143,-5.731,1.2085,-4.350,m.trim)
  wardrobe(g,m,-2.19,-1.046,1.91,4,PI)
@@ -655,12 +677,12 @@ function suite(g,m,rects){
   drape(g,m,-4.025+1.146*s,-4.528,.16,2.277,4,true)
  }
  rects.push([-6,-5.856,-4.69,1.08],[-2.19,-2.09,-4.69,1.08],[-5.86,-2.19,-4.79,-4.399],
- [-5.86,-5.305,-4.463,-2.666],[-2.7,-2.19,-4.36,-.09],[-5.86,-5.303,-.51,-.112])
+ [-5.86,-5.305,-4.463,-2.666],[-2.7,-2.19,-4.36,-.09])
 }
 
 import {Reflector} from 'three/addons/objects/Reflector.js'
 function enSuite(g,m,rects){
- const {box,cyl,plane,shadow}=kit(g)
+ const {box,cyl,shadow}=kit(g)
  const tile=std(0xd3cec7,.45),grout=std(0xaba8a4,.55)
  const glass=std(0xaac2c8,.094,.16,{opacity:.18,transparent:true,side:T.DoubleSide,depthWrite:false,envMapIntensity:1.66})
  const chrome=std(0xc9c9c7,.17,.9,{envMapIntensity:1.45})
@@ -669,98 +691,104 @@ function enSuite(g,m,rects){
   const a=cyl(r,r,d,x,y,z,mat,24)
   a.rotation.x=half;return a
  }
- // Tile joints follow the floor widths, with an independent threshold at the door.
- box(1.65,.055,2.96,-5.035,-.031,2.56,grout)
- for(let i=0;i<2;i++)for(let j=0;j<4;j++)box(.824,.013,.739,-5.4475+i*.825,-.005,1.45+.74*j,tile)
- box(.844,.016,.128,-4.8775,.008,1.078,m.stone)
- box(1.65,.15,2.96,-5.035,2.525,2.56,m.trim)
- box(.107,2.46,2.96,-4.25,1.23,2.56,tile)
- box(.912,2.46,.11,-4.758,1.23,4.095,tile)
- box(.736,2.46,.109,-5.527,1.23,4.095,tile)
- box(.14,2.46,1.092,-5.93,1.23,1.626,tile)
- box(.14,2.46,.905,-5.93,1.23,3.588,tile)
- box(.14,.956,.966,-5.93,.478,2.654,tile)
- box(.14,.239,.965,-5.93,2.34,2.654,tile)
- box(.176,.023,.982,-5.916,.956,2.654,porcelain,.004)
- for(const z of [2.197,3.112])box(.065,1.25,.052,-5.938,1.589,z,m.frame)
- for(const y of [.985,2.19])box(.065,.048,.863,-5.938,y,2.6545,m.frame)
- box(.036,.137,.023,-5.898,1.491,3.067,m.frame)
- box(.303,.022,1.042,-5.04,2.433,2.755,m.trim,.002)
- box(.261,.008,.989,-5.04,2.416,2.755,m.led)
- for(const z of [2.128,3.295])box(1.564,.004,.002,-5.08,2.447,z,grout)
- // Partially retracted quadrant shower enclosure, with separate runners and pulls.
- const sx=-5.853,sz=4.035,r=.851
- const sector=(radius,height,y,a,b,mat)=>{
-   const p=new T.CylinderGeometry(radius,radius,height,48,1,true,a,b-a)
-   return add(g,p,mat,sx,y,sz)
- }
+ // 03:00–03:08. The return next to the staircase and the tiled back wall
+ // consume part of the shell. Keep this opening aligned with the public WC.
+ const left=-4.35,right=-5.86,front=1.08,rear=4.0
+ const width=left-right,depth=rear-front,middle=(right+left)/2
+ box(width+.06,.055,depth+.04,middle,-.031,front+depth/2,grout)
+ for(let i=0;i<2;i++)for(let j=0;j<4;j++)
+  box(width/2-.0013,.012,depth/4-.0013,right+(i+.5)*width/2,-.006,front+(j+.5)*depth/4,tile)
+ box(.796,.015,.134,-4.8775,.008,1.058,m.stone,.002)
+ box(width,.15,depth,middle,2.477,front+depth/2,m.trim)
+ box(.144,2.406,depth,left+.072,1.203,front+depth/2,tile)
+ box(1.701,2.406,.14,-5.0605,1.203,rear+.07,tile)
+ bathroomWall(g,{tile,frame:m.frame,stone:porcelain},0,2.406,front,rear)
+ // Narrow pipe chase, on the window side of the shower mixer.
+ box(.216,2.4,.132,right+.108,1.2,rear-.066,tile)
+ box(.265,.019,.923,middle,2.392,2.51,m.trim,.002)
+ box(.207,.007,.882,middle,2.379,2.51,basic(0xfffdf8))
+ for(const s of [-1,1])box(.005,.006,.886,middle+.114*s,2.381,2.51,grout)
+ for(const x of [-4.795,-5.415])box(.0014,.003,depth,x,2.401,front+depth/2,grout)
+ // Straight fixed glass wings and two sliding panels on a radiused track.
+ // Arc parameter goes from the vanity side towards the window.
+ const edge=-4.924,lip=2.985,r=.487,cx=edge-r,cz=lip+r
+ const point=(a,h=r)=>[cx+Math.cos(a)*h,cz-Math.sin(a)*h]
  const rail=silver.clone();rail.side=T.DoubleSide
- for(const y of [.04,2.113]){
-   sector(r+.012,.043,y,half,PI,rail);sector(r-.013,.043,y,half,PI,rail)
-   const flange=new T.RingGeometry(r-.013,r+.012,36,1,0,half)
-   add(g,flange,rail,sx,y+.021,sz).rotation.x=-half
+ const corner=(radius,height,y,a,b,mat)=>{
+   const geom=new T.CylinderGeometry(radius,radius,height,32,1,true,half+a,b-a)
+   return add(g,geom,mat,cx,y,cz)
  }
- const point=(angle,rad=r)=>[sx+Math.sin(angle)*rad,sz+Math.cos(angle)*rad]
- for(const [a,b,q] of [[half,2.01,r],[2.007,2.166,r-.017],[2.667,2.817,r-.017],[2.81,PI,r]]){
-   sector(q,2.045,1.077,a,b,glass)
-   for(const v of [a,b]){
-    const [x,z]=point(v,q)
-    box(.019,2.052,.022,x,1.076,z,rail,.003).rotation.y=v
-   }
+ const post=(x,z,a=0)=>box(.017,2.045,.021,x,1.055,z,silver,.003).rotation.y=a
+ for(const y of [.027,2.091]){
+  box(.027,.04,rear-cz,edge,y,(rear+cz)/2,silver)
+  box(cx-right,.04,.027,(cx+right)/2,y,lip,silver)
+  for(const sign of [-1,1]){
+   corner(r+.0135*sign,.04,y,0,half,rail)
+   const cap=new T.RingGeometry(r-.0135,r+.0135,32,1,0,half)
+   add(g,cap,rail,cx,y+.02*sign,cz).rotation.x=-half
+  }
  }
- for(const v of [2.139,2.696]){
-  const [x,z]=point(v,r+.04)
-  cyl(.011,.011,.394,x,1.104,z,silver,16)
-  const [xx,zz]=point(v,r+.014)
-  for(const y of [.913,1.294])box(.019,.019,.069,xx,y,zz,silver,.004).rotation.y=v
+ box(.008,2.024,rear-cz,edge,1.059,(cz+rear)/2,glass)
+ box(cx-right,2.024,.008,(cx+right)/2,1.059,lip,glass)
+ post(edge,rear-.011);post(edge,cz);post(right+.011,lip,half);post(cx,lip,half)
+ for(const direction of [1,-1]){
+  const a=direction>0?0:half,b=a+direction*.286
+  corner(r,2.024,1.059,Math.min(a,b),Math.max(a,b),glass)
+  post(...point(b),b)
+  const p=b-direction*.091
+  const [x,z]=point(p,r+.059),[xx,zz]=point(p,r+.03)
+  box(.017,.454,.022,x,1.115,z,silver,.004).rotation.y=p
+  for(const y of [.899,1.331])box(.061,.021,.022,xx,y,zz,silver,.003).rotation.y=p
  }
- const x=-5.435
- box(.112,.004,.11,-5.615,.005,3.833,m.frame)
- box(.089,.005,.09,-5.615,.007,3.833,grout)
- disc(x,1.09,4.018,.087,.031)
- disc(x,1.09,3.984,.024,.054)
- cyl(.008,.008,.108,x,1.041,3.972,chrome,14)
- disc(x,2.078,4.018,.038,.036)
- path(g,[[x,2.078,4.015],[x,2.078,3.696],[x,2.068,3.675],[x,2.016,3.675]],.012,chrome)
- cyl(.124,.133,.018,x,2.007,3.675,chrome,36)
- cyl(.117,.117,.004,x,1.996,3.675,m.frame,36)
- disc(x-.091,1.674,4.014,.022,.043)
- disc(x-.091,1.788,3.963,.051,.028).rotation.x=1.315
- path(g,[[x-.091,1.786,3.963],[x-.091,1.286,3.89],[x-.042,.744,3.895],[x+.096,.757,3.93],[x+.088,1.041,3.98]],.006,chrome)
+ const x=-5.274
+ box(.116,.005,.099,x,.003,3.929,m.frame,.002)
+ for(let k=0;k<8;k++)box(.007,.002,.087,x-.048+k*.0137,.006,3.929,chrome)
+ disc(x,1.09,3.989,.079,.024)
+ disc(x,1.09,3.956,.024,.047)
+ cyl(.008,.008,.099,x,1.046,3.939,chrome,14)
+ disc(x,2.013,3.986,.039,.028)
+ path(g,[[x,2.013,3.995],[x,2.013,3.729],[x,2.009,3.69],[x,1.978,3.684]],.011,chrome)
+ cyl(.105,.109,.017,x,1.965,3.684,chrome,36)
+ cyl(.096,.096,.003,x,1.956,3.684,grout,36)
+ disc(x-.12,1.566,3.960,.021,.08)
+ cyl(.013,.012,.171,x-.12,1.564,3.914,chrome,16).rotation.x=-.21
+ disc(x-.12,1.687,3.891,.055,.024).rotation.x=1.32
+ disc(x-.12,1.684,3.877,.049,.005,grout).rotation.x=1.32
+ path(g,[[x-.12,1.489,3.934],[x-.12,.966,3.906],[x-.08,.72,3.89],[x+.086,.734,3.93],[x+.06,1.036,3.975]],.006,chrome)
  // One-piece toilet facing into the room, with an oval front.
- const capsule=(x0,x1,z,w,y,d,mat)=>{
+ const wc=2.479
+ const capsule=(x0,x1,w,y,d,mat)=>{
   const s=new T.Shape()
-  s.moveTo(x0,z-w);s.lineTo(x1,z-w);s.absarc(x1,z,w,-half,half,false)
-  s.lineTo(x0,z+w);s.closePath()
-  const shape=new T.ExtrudeGeometry(s,{depth:d,bevelSize:.01,bevelThickness:.008,bevelSegments:3,curveSegments:22})
+  s.moveTo(x0,wc-w);s.lineTo(x1,wc-w);s.absarc(x1,wc,w,-half,half,false)
+  s.lineTo(x0,wc+w);s.closePath()
+  const shape=new T.ExtrudeGeometry(s,{depth:d,bevelSize:.01,bevelThickness:.006,bevelSegments:3,curveSegments:22})
   add(g,shape,mat,0,y+d,0).rotation.x=half
  }
- capsule(-5.816,-5.38,2.581,.157,.014,.271,porcelain)
- capsule(-5.824,-5.334,2.581,.181,.297,.135,porcelain)
- capsule(-5.819,-5.335,2.581,.176,.445,.015,m.frame)
- capsule(-5.682,-5.334,2.581,.18,.476,.022,porcelain)
- box(.137,.047,.373,-5.759,.483,2.581,m.frame,.019)
- box(.051,.004,.091,-5.751,.51,2.645,silver,.002)
- shadow(-5.488,2.581,.996,.628,.36,.005)
- // Walnut vanity and white glazed basin next to the curved shower.
- const vx=-4.657
- box(.678,.402,.49,vx,.449,3.788,m.wood,.007)
- for(const y of [.391,.644])box(.662,.235,.026,vx,y,3.536,m.darkWood,.003)
- for(const xx of [-4.986,-4.328])box(.015,.244,.474,xx,.693,3.789,m.darkWood)
- shadow(vx,3.648,1.135,.968,.52,.006)
+ capsule(-5.804,-5.405,.146,.005,.261,porcelain)
+ capsule(-5.807,-5.362,.17,.266,.119,porcelain)
+ capsule(-5.801,-5.363,.166,.391,.02,m.frame)
+ capsule(-5.653,-5.362,.169,.418,.02,porcelain)
+ box(.14,.054,.358,-5.734,.413,wc,m.frame,.017)
+ box(.06,.004,.095,-5.723,.442,wc+.045,silver,.002)
+ shadow(-5.51,wc,.996,.628,.36,.004)
+ // The wall outlets sit in a narrow slot left of the fixed shower return.
+ const vx=-4.636,bz=3.762
+ box(.53,.485,.435,vx,.548,3.774,m.darkWood,.005)
+ for(const y of [.425,.67])box(.528,.237,.024,vx,y,3.541,m.wood,.002)
+ shadow(vx,3.711,1.012,.888,.46,.005)
  const sh=new T.Shape()
- sh.moveTo(-.341,-.263);sh.lineTo(.341,-.263);sh.lineTo(.341,.263);sh.lineTo(-.341,.263);sh.closePath()
+ sh.moveTo(-.268,-.23);sh.lineTo(.268,-.23);sh.lineTo(.268,.23);sh.lineTo(-.268,.23);sh.closePath()
  const contour=new T.Path()
- contour.moveTo(-.226,-.168);contour.lineTo(.226,-.168)
- contour.quadraticCurveTo(.281,-.168,.281,-.113);contour.lineTo(.281,.113)
- contour.quadraticCurveTo(.281,.168,.226,.168);contour.lineTo(-.226,.168)
- contour.quadraticCurveTo(-.281,.168,-.281,.113);contour.lineTo(-.281,-.113)
- contour.quadraticCurveTo(-.281,-.168,-.226,-.168);contour.closePath()
+ contour.moveTo(-.153,-.153);contour.lineTo(.153,-.153)
+ contour.quadraticCurveTo(.214,-.153,.214,-.092);contour.lineTo(.214,.092)
+ contour.quadraticCurveTo(.214,.153,.153,.153);contour.lineTo(-.153,.153)
+ contour.quadraticCurveTo(-.214,.153,-.214,.092);contour.lineTo(-.214,-.092)
+ contour.quadraticCurveTo(-.214,-.153,-.153,-.153);contour.closePath()
  sh.holes.push(contour)
- const top=new T.ExtrudeGeometry(sh,{depth:.054,bevelThickness:.004,bevelSize:.004,bevelSegments:2,curveSegments:7})
- add(g,top,porcelain,vx,.862,3.769).rotation.x=half
+ const top=new T.ExtrudeGeometry(sh,{depth:.056,bevelThickness:.004,bevelSize:.004,bevelSegments:2,curveSegments:7})
+ add(g,top,porcelain,vx,.846,bz).rotation.x=half
  const loop=contour.getPoints(9),pos=[],idx=[]
- for(const [j,[h,k]]of [[.862,1],[.821,.985],[.759,.92],[.742,.835],[.737,0]].entries()){
+ for(const [j,[h,k]]of [[.846,1],[.809,.985],[.751,.92],[.734,.835],[.725,0]].entries()){
   for(let i=0;i<loop.length;i++){
    pos.push(loop[i].x*k,h,loop[i].y*k)
    if(i&&j){
@@ -771,21 +799,27 @@ function enSuite(g,m,rects){
  }
  const bowl=new T.BufferGeometry(); bowl.setAttribute('position',new T.Float32BufferAttribute(pos,3));bowl.setIndex(idx);bowl.computeVertexNormals()
  const glaze=porcelain.clone();glaze.side=T.DoubleSide
- add(g,bowl,glaze,vx,0,3.769)
- cyl(.027,.027,.006,vx,.744,3.769,chrome,18)
- for(const xx of [vx,vx+.116])disc(xx,1.099,4.017,.032,.043)
- path(g,[[vx,1.099,4.018],[vx,1.099,3.835],[vx,1.096,3.798],[vx,1.054,3.784]],.012,chrome)
- disc(vx+.116,1.099,3.982,.021,.045)
- cyl(.007,.007,.079,vx+.116,1.06,3.968,chrome,12)
- box(.676,1.041,.058,vx,1.853,4.004,grout)
- const mirror=new Reflector(new T.PlaneGeometry(.674,1.039),{color:0xb4b6b9,textureWidth:344,textureHeight:488,clipBias:.003,multisample:0})
- mirror.name='二楼盥洗镜';mirror.rotation.y=PI;mirror.position.set(vx,1.853,3.972)
+ add(g,bowl,glaze,vx,0,bz)
+ cyl(.026,.026,.006,vx,.732,bz,chrome,18)
+ for(const xx of [vx,vx+.107])disc(xx,1.088,3.988,.031,.024)
+ path(g,[[vx,1.088,3.995],[vx,1.088,3.825],[vx,1.084,3.779],[vx,1.05,3.765]],.012,chrome)
+ disc(vx+.107,1.088,3.952,.02,.048)
+ cyl(.007,.007,.078,vx+.107,1.052,3.936,chrome,12)
+ box(.532,.955,.079,vx,1.765,3.955,grout,.002)
+ const mirror=new Reflector(new T.PlaneGeometry(.526,.949),{color:0xb4b6b9,textureWidth:288,textureHeight:504,clipBias:.003,multisample:0})
+ mirror.name='二楼盥洗镜';mirror.rotation.y=PI;mirror.position.set(vx,1.765,3.913)
  const reflect=mirror.onBeforeRender
  mirror.onBeforeRender=function(renderer,scene,camera){
   if(renderer.getRenderTarget()||camera.position.y<2.95||camera.position.z<.1||camera.position.x> -3.54)return
   reflect.call(this,renderer,scene,camera)
  }
  g.add(mirror)
- rects.push([-5.928,-5.855,1.08,4.04],[-4.305,-4.21,1.08,4.04],[-5.86,-4.21,4.04,4.12],
- [-5.86,-5.151,2.388,2.766],[-5.86,-5.,3.18,4.04],[-5.,-4.30,3.499,4.04])
+ rects.push([right-.14,right,front,rear],[left,left+.15,front,rear],[right,left,rear,rear+.14],
+  [right,-5.176,wc-.18,wc+.18],[right,cx,lip-.014,rear],[cx,edge+.014,cz,rear],
+  [edge,left,3.524,rear])
+ // Follow the curved edge in plan rather than blocking the whole corner.
+ for(let i=0;i<8;i++){
+  const [x]=point(i*half/8,r+.014),[,z]=point((i+1)*half/8,r+.014)
+  rects.push([cx,x,z,cz])
+ }
 }

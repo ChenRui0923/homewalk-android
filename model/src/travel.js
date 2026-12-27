@@ -1,27 +1,31 @@
+import {touches} from './placement.js'
 import {kitchenBay} from './kitchen.js'
 import {stairLegal,stairHeight} from './stairs.js'
 export const views=[
- [-.315,2.91,-.048,-.092,0],
+ [-.91,2.24,-.285,-.098,0],
  [-1.26,-2.32,-1.176,-.481,0],
  [-2.04,-3.095,Math.PI/2,-.108,0],
- [-.06,3.28,Math.PI+.097,-.095,0],
+ [-.885,1.89,Math.PI+.214,-.216,0],
  [1.48,4.21,-1.685,-.098,0],
  [-2.345,1.345,2.145,-.2,0],
  [-3.045,.69,.55,-.2,0],
  [-2.66,4.835,2.34,-.216,0],
  [-3.16,-.30,.27,-.185,2.95],
  [-4.86,1.825,Math.PI-.1,-.23,.12],
- [-4.803,1.51,3.05,-.157,2.95],
+ [-4.65,1.10,2.8,-.161,2.95],
  [-3.23,7.15,.79,-.14,0],
  [-3.43,-.98,2.51,-.095,2.95],
  [.82,4.54,2.18,-.086,0],
  [-2.96,.535,1.478,-.356,2.95],
  [-5.04,.548,-1.533,-.27,2.95],
  [-.54,-2.38,-.115,-.117,0],
- [-.305,5.47,2.838,-.146,0]
+ [-.793,5.485,2.962,-.146,0]
 ]
 export const rooms=['客厅','窗边','洗衣区','餐厨','玄关','楼梯','阳台侧卧室','餐厅旁卧室','二楼主卧','公卫','二楼主卫','卧室书桌','楼梯口玻璃','冰箱高柜','二楼门口','回望房门','窗外街景','冰箱旁白墙']
-export const inside=(a,b,r,all)=>all.some(([l,h,t,k])=>a>l-r&&a<h+r&&b>t-r&&b<k+r)
+export const inside=(a,b,r,all)=>all.some(bounds=>{
+ const [l,h,t,k]=bounds
+ return a>l-r&&a<h+r&&b>t-r&&b<k+r&&(!bounds.shape||touches(bounds.shape,a,b,r))
+})
 export function walk(a,b,y,r,rects,upper){
  const shaft=a<=-2.19&&b>=1.08&&b<=4.04&&!(a< -4.21&&y>2.3)
  if(shaft){
@@ -57,5 +61,5 @@ export function where(x,z,y,yaw){
  if(z>5.18&&x> -1.45&&x<.18&&Math.cos(yaw)<-.61)return 17
  if(x> -1.75&&x<1.14&&z>4.03&&Math.sin(yaw)>.32)return 13
  if(z< -2.14&&x> -1.82&&Math.cos(yaw)>.57)return 16
- return z< -2.205?(x< -1.935?2:1):(z>3.58||z>2.5&&Math.cos(yaw)<-.3)?3:0
+ return z< -2.205?(x< -1.935?2:1):(z>3.58||z>1.8&&Math.cos(yaw)<-.3)?3:0
 }

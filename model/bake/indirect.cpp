@@ -4,6 +4,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <vector>
+#include <unordered_map>
 #include <cmath>
 #include <algorithm>
 #include <cstdint>
@@ -42,14 +43,14 @@ void fill(){
  window(-4.22,1.45,8.91,2.21,1.62,7.1);
  window(-4.21,4.18,-4.56,2.26,2.07,10.6);
  window(-5.94,1.674,2.643,.43,.973,.87,true);
- window(-5.74,4.57,3.03,1.36,1.14,1.46,true);
+ window(-5.94,4.504,2.643,.43,.973,.87,true);
  window(-5.76,1.59,5.20,.45,1.25,2.6,true);
  ceiling(-4.16,5.26,.42,.8,.5,.45);
  ceiling(-4.15,2.38,-1.64,1.9,.38,.48);
  ceiling(-4.02,2.52,-.42,1.28,1.65,.86);
  ceiling(-4.02,2.47,5.94,1.49,1.87,.78);
  ceiling(-4.0,5.41,-1.,1.15,1.8,.95);
- ceiling(-5.02,5.24,2.41,.59,1.56,.8);
+ ceiling(-5.105,5.247,2.51,.33,.95,.69);
  ceiling(-3.18,5.46,2.78,1.31,2.28,1.85);
  ceiling(-3.64,2.49,1.388,.65,.55,.58,2.95);
  ceiling(-2.74,2.03,2.08,.54,.50,.20,1.80);
@@ -104,10 +105,13 @@ int main(int argc,char**argv){
   add(a,b);add(b,a);add(b,c);add(c,b);add(c,a);add(a,c);
  }
  fill();
- const unsigned mask=3;
+
  printf("scene %d, %d nodes, %d faces %.1fs\n",n,v,f,omp_get_wtime()-start);fflush(stdout);
  #pragma omp parallel for schedule(dynamic,256)
  for(int i=0;i<v;i++){
+  // Movable objects receive light and self-occlusion. Their contact marks
+  // travel with them, so never imprint them on the static architecture.
+  const unsigned mask=parts[obj[i]].kind==0?1:3;
   auto&nd=nodes[i];const V n=nd.n;
   V d=adj[i]*(1.f/max(cnt[i],1u));d=d-n*d.dot(n);
   const V p=nd.p+n*.0015f+d*.004f;
@@ -158,6 +162,7 @@ int main(int argc,char**argv){
  for(int pass=0;pass<2;pass++){
   #pragma omp parallel for schedule(dynamic,256)
   for(int i=0;i<v;i++){
+   const unsigned mask=parts[obj[i]].kind==0?1:3;
    auto p=q[i],n=nodes[i].n;
    V tangent=n.cross(abs(n.y)<.92?V{0,1,0}:V{0,0,1}).unit(),up=n.cross(tangent);
    V illumination;float occlusion=0;
@@ -187,11 +192,50 @@ int main(int argc,char**argv){
   }
   printf("bounce %d %.2fs\n",pass+1,omp_get_wtime()-start);fflush(stdout);
  }
+ // Filter *both* irradiance and AO in metres, not triangle hops. A dark
+ // row of occluded vertices interpolated across a 6 cm grid produced a
+ // sawtooth halo. Share samples across tessellation seams, never through a
+ // corner, window recess, or the other side of a thin panel.
+ for(int i=0;i<v;i++)final[i]=final[i]+bounce[i]*1.4f;
+ constexpr float radius=.174f;
+ auto cell=[](float a){return int(floorf(a/radius));};
+ auto key=[](int x,int y,int z){return x+512*(y+512*z);};
+ unordered_map<int,vector<unsigned>> cells;
+ auto planar=[&](int i){
+  const auto& pt=nodes[i];const auto& part=parts[obj[i]];
+  return part.kind==0 && part.count>140 && part.rho.y>.23f &&
+    max({abs(pt.n.x),abs(pt.n.y),abs(pt.n.z)})>.9999f;
+ };
+ vector<float> filtered=ao;
+ for(int i=0;i<v;i++)if(planar(i)){
+  auto p=nodes[i].p;
+  cells[key(cell(p.x),cell(p.y),cell(p.z))].push_back(i);
+ }
+ const auto& grid=cells;
+ #pragma omp parallel for schedule(dynamic,256)
+ for(int i=0;i<v;i++){
+  bounce[i]=final[i];
+  if(!planar(i))continue;
+  auto p=nodes[i].p,n=nodes[i].n;
+  float sum=0,vis=0;V energy;
+  for(int a=-1;a<=1;a++)for(int b=-1;b<=1;b++)for(int c=-1;c<=1;c++){
+   auto hit=grid.find(key(cell(p.x)+a,cell(p.y)+b,cell(p.z)+c));
+   if(hit==grid.end())continue;
+   for(auto j:hit->second){
+    V delta=nodes[j].p-p;
+    float dd=delta.dot(delta);
+    if(dd>=radius*radius||abs(n.dot(delta))>.001f||nodes[j].n.dot(n)<.99995f)continue;
+    float w=expf(-dd/(2*.063f*.063f));
+    sum+=w;vis+=ao[j]*w;energy=energy+final[j]*w;
+   }
+  }
+  if(sum>0){bounce[i]=energy*(1.f/sum);filtered[i]=vis/sum;}
+ }
  vector<unsigned char>out(v*4);
  for(int i=0;i<v;i++){
-  auto c=final[i]+bounce[i]*1.4f;
+  auto c=bounce[i];
   auto pack=[](float x){return (unsigned char)(255.f*sqrtf(sat(x*.2f))+.5f);};
-  out[i*4]=pack(c.x);out[i*4+1]=pack(c.y);out[i*4+2]=pack(c.z);out[i*4+3]=uint8_t(ao[i]*255+.5f);
+  out[i*4]=pack(c.x);out[i*4+1]=pack(c.y);out[i*4+2]=pack(c.z);out[i*4+3]=uint8_t(filtered[i]*255+.5f);
  }
  FILE*o=fopen("study/light.raw","wb");fwrite(out.data(),1,out.size(),o);fclose(o);
  rtcReleaseScene(scene);rtcReleaseDevice(device);

@@ -3,72 +3,62 @@
 import {map} from './maps.js'
 import * as THREE from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
+import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js'
 
 const TAU = 2 * Math.PI
 const { sin, cos, min, max, sqrt } = Math
 
-// Small, tileable linear albedo variations. No image requests or DOM dependency.
-function surfaceMap(weave) {
-  const n = 256
-  const pixels = new Uint8Array(n * n * 4)
-  let state = 941
-  const noise = () => ((state = Math.imul(1664525, state) + 1013904223 >>> 0) / 4294967296) - 0.5
-  const lines = Array.from({ length: n }, () => noise())
-  for (let row = 0; row < n; row++) {
-    const y = row * TAU / n
-    for (let col = 0; col < n; col++) {
-      const x = col * TAU / n
-      const grain = y + 0.038 * sin(x + 2 * sin(y)) + 0.012 * sin(3 * x - y * 5)
-      const band = lines[Math.floor((grain + TAU) * n / TAU) % n]
-      const value = weave
-        ? 221 + 9 * cos(x * 64) * cos(y * 64) + 12 * (lines[row] + lines[col]) + 38 * noise()
-        : 220 + 10 * sin(grain * 9) + 6 * sin(grain * 32) + 4 * sin(grain * 57 + x)
-          + 11 * band + 9 * noise()
-      const i = (row * n + col) * 4
-      pixels[i] = pixels[i+1] = pixels[i+2] = value
-      pixels[i+3] = 255
-    }
-  }
-  const map = new THREE.DataTexture(pixels, n, n)
-  map.wrapS = map.wrapT = THREE.RepeatWrapping
-  map.generateMipmaps = true
-  map.magFilter = THREE.LinearFilter
-  map.minFilter = THREE.LinearMipmapLinearFilter
-  map.anisotropy = 4
-  map.needsUpdate = true
-  return map
-}
-
-let walnut, fabric
-function wood() {
+// Grain direction is set by each cut of timber, including the turned legs.
+let walnut, cloth
+export function wood() {
   return walnut ??= new THREE.MeshStandardMaterial({
-    name: '深胡桃木', color: 0x674634, roughness: 0.47, map: surfaceMap(false)
-  })
-}
-function linen() {
-  return fabric ??= new THREE.MeshStandardMaterial({
-    name: '松绿织物', color: 0x879273, roughness: 0.97, map: surfaceMap(true)
+    name: '油饰黑胡桃', color: 0x996e5b, roughness: .34,
+    map: map('veneer'), normalMap: map('veneerN'), normalScale: new THREE.Vector2(.15,.15)
   })
 }
 
-// Use one draw per finish, even for the repeated joints and seams.
-function assemble(name, frame, pads) {
+function threadMap() {
+  const n = 256, pixels = new Uint8Array(n*n*4)
+  let state = 941
+  const rand = () => ((state = Math.imul(1664525, state) + 1013904223 >>> 0) / 4294967296) - .5
+  const lines = Array.from({length:n}, rand)
+  for (let x=0; x<n; x++) for(let y=0; y<n; y++) {
+    const weave = sin(TAU*x/4)*cos(TAU*y/4)
+    const v = 213 + 27*weave + 19*(lines[x]+lines[y]) + 19*rand()
+    const i = 4*(x+n*y)
+    pixels[i] = pixels[i+1] = pixels[i+2] = v
+    pixels[i+3] = 255
+  }
+  const t = new THREE.DataTexture(pixels,n,n)
+  t.wrapS = t.wrapT = THREE.RepeatWrapping
+  t.generateMipmaps = true
+  t.magFilter = THREE.LinearFilter
+  t.minFilter = THREE.LinearMipmapLinearFilter
+  t.anisotropy = 4
+  t.needsUpdate = true
+  return t
+}
+export function linen(name,color) {
+  cloth ??= threadMap()
+  return new THREE.MeshStandardMaterial({ name, color, roughness:.91, map:cloth, bumpMap:cloth, bumpScale:.002 })
+}
+
+// Preserve shared vertices for the light bake. One mesh per finish.
+export function piece(name, ...finishes) {
   const group = new THREE.Group()
   group.name = name
-  function add(parts, material) {
-    const geometry = mergeGeometries(parts.map(g => g.index ? g.toNonIndexed() : g))
-    const mesh = new THREE.Mesh(geometry, material)
+  for (const [material,parts] of finishes) {
+    const geometry = mergeGeometries(parts.map(g => g.index ? g : mergeVertices(g,1e-6)))
+    const mesh = new THREE.Mesh(geometry,material)
     mesh.name = name + ' · ' + material.name
+    mesh.userData.memberUV = true
     group.add(mesh)
   }
-  add(frame, wood())
-  if (pads) add(pads, linen())
   return group
 }
 
 // Local wood grain runs along each member's long axis.
-function timber(w, h, d, x, y, z, r = 0.004, angle = 0) {
+export function timber(w, h, d, x, y, z, r = 0.004, angle = 0) {
   const geo = new RoundedBoxGeometry(w, h, d, 2, r)
   const {position: p, uv} = geo.attributes
   for (let i = 0; i < p.count; i++) {
@@ -117,31 +107,27 @@ function leg(top, foot, neck, radius, sx, sz) {
 }
 
 function fourLegs(name, w, d, h, thickness, foot, neck, radius) {
-  const frame = [timber(w, thickness, d, 0, h-thickness/2, 0, w>1?.014:0.006)]
+  const frame = [timber(w, thickness, d, 0, h-thickness/2, 0, w>1?.014:.011)]
   for (const sx of [-1,1]) for (const sz of [-1,1]) {
     const angle = Math.atan2(-sz, -sx) - Math.PI/4
     const g = leg(h-thickness+0.003, foot, neck, radius, sx, sz)
     g.rotateY(-angle).translate(sx*(w/2-0.003), 0, sz*(d/2-0.003))
     frame.push(g)
   }
-  return assemble(name, frame)
+  return piece(name, [wood(),frame])
 }
 
 export function createTable() {
   // Bullnose edge and a deep, swept shoulder tapering to a slim rounded foot.
   const table = fourLegs('阳台胡桃木桌', 1.20, .80, .745, .033, .033, .054, .102)
   const material = table.children[0].material = wood().clone()
-  material.map=map('veneer')
-  material.normalMap=map('veneerN')
-  material.normalScale.set(.16,.16)
   material.color.setHex(0xa76e50)
   material.roughness=.27
-  table.children[0].userData.memberUV=true
   return table
 }
 
 export function createStool() {
-  return fourLegs('阳台木凳', 0.32, 0.32, 0.42, 0.021, 0.022, 0.032, 0.026)
+  return fourLegs('阳台木凳', 0.32, 0.32, 0.42, 0.026, 0.024, 0.037, 0.049)
 }
 
 // One continuous bent profile per side, with a splayed rear leg, front
@@ -177,65 +163,108 @@ function chairSide(x) {
   return g.rotateY(-Math.PI/2).translate(x+0.015, 0, 0)
 }
 
-// A softly crowned pad with a shallow central pull and matching welt.
-// The back and seat share a local Y-up pattern, rotated into place last.
-function cushion(w, d, h, y, z, angle, isBack) {
-  const r = 0.039
-  const g = new THREE.BoxGeometry(w, h, d, 32, 8, 28)
-  const { position: p, uv } = g.attributes
-  const clamp = (v, limit) => min(limit, max(-limit,v))
-  for (let i=0; i<p.count; i++) {
-    let a = p.getX(i), b = p.getY(i), c = p.getZ(i)
-    const cx = clamp(a, w/2-r), cy = clamp(b, h/2-r), cz = clamp(c, d/2-r)
-    const dx = a-cx, dy = b-cy, dz = c-cz
-    const k = r / sqrt(dx*dx + dy*dy + dz*dz)
-    a = cx + dx*k
-    b = cy + dy*k
-    c = cz + dz*k
-    const u = a*2/w, v = c*2/d
-    const crown = max(0, (1-u*u)*(1-v*v))
-    const tuft = isBack ? 0.013 * Math.exp(-32*(u*u+v*v))
-      + 0.004 * Math.exp(-120*u*u) + 0.003 * Math.exp(-90*v*v) : 0
-    if (b > 0) b += crown * (0.017 - tuft + 0.0008 * sin(14*u+9*v)) * dy*k/r
-    p.setXYZ(i,a,b,c)
-    uv.setXY(i, (a + b*0.68) / 0.21, (c + b*0.77) / 0.21)
+// A rounded rectangular outline with straight sections sampled as well as
+// corners. The same perimeter is used by the filling, the seam and the piping.
+export function outline(w,d,r,steps=6) {
+  const path=[]
+  for(let k=0;k<4;k++) {
+    const cx=(k===0||k===3 ? 1:-1)*(w/2-r), cz=(k<2?1:-1)*(d/2-r)
+    for(let i=0;i<=4;i++) {
+      const t=(k+i/4)*TAU/4
+      path.push([cx+r*cos(t),cz+r*sin(t)])
+    }
+    for(let i=1;i<steps;i++) {
+      const u=1-2*i/steps
+      path.push(k%2?[Math.sign(cx)*w/2,cz*u]:[cx*u,Math.sign(cz)*d/2])
+    }
   }
+  return path
+}
+
+// Closed rounded sections in the XZ plane. Duplicate the edge of each lid
+// so the top face gets its own normals without a hard crease down the side.
+export function shell(rings, uv) {
+  const points=[], coords=[], faces=[], n=rings[0].length
+  function ring(arr) {
+    arr.forEach((v,i)=>{points.push(...v);coords.push(...uv(...v,i/n))})
+  }
+  rings.forEach((arr,j)=>{
+    ring(arr)
+    if(j)for(let i=0;i<n;i++){
+      const a=(j-1)*n+i,b=(j-1)*n+(i+1)%n
+      faces.push(a,a+n,b,b,a+n,b+n)
+    }
+  })
+  for(const j of [0,rings.length-1]) {
+    const c=points.length/3, r=rings[j]
+    const center=r.reduce((s,v)=>s.map((a,i)=>a+v[i]/n),[0,0,0])
+    ring([center,...r])
+    for(let i=0;i<n;i++){
+      const a=c+1+i,b=c+1+(i+1)%n
+      if(j)faces.push(c,b,a)
+      else faces.push(c,a,b)
+    }
+  }
+  const g=new THREE.BufferGeometry()
+  g.setAttribute('position',new THREE.Float32BufferAttribute(points,3))
+  g.setAttribute('uv',new THREE.Float32BufferAttribute(coords,2))
+  g.setIndex(faces)
   g.computeVertexNormals()
-  const points = []
-  for (let i=0; i<32; i++) {
-    const corner = Math.floor(i/8)
-    const t = (corner + (i%8)/7) * Math.PI/2
-    const x = (corner===0 || corner===3 ? 1 : -1) * (w/2-r)
-    const z = (corner<2 ? 1 : -1) * (d/2-r)
-    points.push(new THREE.Vector3(x + r*cos(t), h/2-r, z + r*sin(t)))
+  return g
+}
+
+// Cushions are cut from a single cover. The side seam sits just below
+// the rolled shoulder. The optional bend is applied to both sides and welt.
+export function cushion(w,d,h,r,bend=()=>0) {
+  const rings=[],half=h/2
+  function layer(inset,y,crown=0) {
+    const s=1-inset
+    const points=outline(w*s,d*s,r*s,10).map(([x,z])=>[x,y+bend(x*2/w,z*2/d)+crown,z])
+    rings.push(points)
+    return points
   }
-  // A straight run between corners keeps the seam on the cushion surface.
-  const seam = new THREE.CurvePath()
-  points.forEach((p,i) => seam.add(new THREE.LineCurve3(p, points[(i+1) % points.length])))
-  const welt = new THREE.TubeGeometry(seam, 144, 0.0018, 5, true)
-  return [g, welt].map(part => part.rotateX(angle).translate(0,y,z))
+  layer(.18,-half)
+  layer(.07,-half+.007)
+  layer(.015,-half*.60)
+  layer(0,0)
+  const edge=layer(.008,half*.43)
+  layer(.035,half*.79)
+  layer(.09,half*.97)
+  for(const s of [.84,.73,.59,.43,.27,.12])layer(1-s,half,.012*(1-s*s))
+  const body=shell(rings,(x,y,z)=>[(x+y*.7)/.135,(z+y*.8)/.135])
+  const path=new THREE.CatmullRomCurve3(edge.map(p=>new THREE.Vector3(...p)),true)
+  const welt=new THREE.TubeGeometry(path,88,.0022,5,true)
+  return [body,welt]
 }
 
 export function createChair() {
-  const frame = [
-    timber(0.555, 0.036, 0.043, 0, 0.329, 0.247),
-    timber(0.555, 0.036, 0.043, 0, 0.329, -0.205),
-    timber(0.54, 0.018, 0.43, 0, 0.339, 0.022),
-    timber(0.53, 0.042, 0.022, 0, 0.771, -0.329, 0.005, -0.33)
+  const frame=[
+    timber(.555,.036,.043,0,.329,.247),
+    timber(.555,.036,.043,0,.329,-.205),
+    timber(.54,.018,.43,0,.339,.022),
+    timber(.54,.048,.026,0,.771,-.329,.006,-.33)
   ]
-  for (const side of [-1,1]) {
+  const pins=[]
+  for(const side of [-1,1]) {
+    // A broadened palm rest with softer edges and a tapered rear end.
+    const arm=shell([[-.014,.062,.567],[-.011,.071,.579],[.003,.076,.59],[.011,.07,.584],[.014,.061,.574]].map(
+      ([y,w,d])=>outline(w,d,.029).map(([x,z])=>[x*(1+.27*z),y+.008*z+.04*z*z,z])
+    ),(x,y,z)=>[z+side*.33,(x+y+.07)/.38])
     frame.push(
-      chairSide(side*0.290),
-      timber(0.070, 0.021, 0.57, side*0.290, 0.599, 0.012, 0.009),
-      timber(0.037, 0.472, 0.028, side*0.253, 0.553, -0.255, 0.005, -0.33)
+      chairSide(side*.284),
+      arm.translate(side*.284,.599,.012),
+      timber(.037,.472,.028,side*.253,.553,-.255,.005,-.33)
     )
+    for(const z of [-.245,.235]){
+      pins.push(new THREE.CylinderGeometry(.006,.006,.004,12).rotateZ(Math.PI/2).translate(side*.302,.324,z))
+    }
   }
-  for (let i = -2; i <= 2; i++) {
-    frame.push(timber(0.059, 0.45, 0.015, i*0.088, 0.55, -0.255, 0.004, -0.33))
-  }
-  const pads = [
-    ...cushion(0.543, 0.556, 0.103, 0.400, 0.079, 0, false),
-    ...cushion(0.536, 0.454, 0.114, 0.634, -0.211, Math.PI/2-0.33, true)
-  ]
-  return assemble('阳台扶手椅', frame, pads)
+  for(let i=-2;i<=2;i++) frame.push(timber(.059,.45,.015,i*.088,.55,-.255,.004,-.33))
+  const seat=cushion(.542,.55,.108,.061,(u,v)=>.009*v+.005*u*u)
+  const back=cushion(.536,.434,.117,.06,(u,v)=>.024*u*u+.003*v*v-.006*cos(5*u)*cos(4*v))
+  const pads=[...seat.map(g=>g.translate(0,.398,.085)),...back.map(g=>g.rotateX(Math.PI/2-.33).translate(0,.6315,-.21))]
+  const plug=wood().clone()
+  plug.name='榫帽'
+  plug.color.setHex(0x765544)
+  return piece('阳台扶手椅',[wood(),frame],[linen('苔绿亚麻',0x919477),pads],[plug,pins])
 }

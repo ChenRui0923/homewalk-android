@@ -54,6 +54,22 @@ export function checkSurfaces(flat,valid,list) {
     if(z===2.62 && y===1.463)assert.equal(wall,null)
     else assert(wall && Math.abs(wall.point.x+5.86)<.001)
   }
+  // Both floors have the same facade coordinates. Compare the clear
+  // aperture and all four frame edges relative to each finished floor.
+  for(const level of [.12,2.95]) {
+    function checkCasement(y,z,x){
+      const hit=surface([-5.69,level+y,z],[-1,0,0],.45)
+      if(x===null)assert.equal(hit,null)
+      else assert(hit && Math.abs(hit.point.x-x)<.0002,'WC casement '+[level,y,z,x])
+    }
+    for(const z of [2.34,2.946,3.31])checkCasement(1.33,z,-5.86)
+    for(const z of [2.375,2.91])checkCasement(1.33,z,-5.981)
+    for(const z of [2.45,2.64,2.834]) {
+      for(const y of [.956,2.148])checkCasement(y,z,-5.86)
+      for(const y of [1.018,2.096])checkCasement(y,z,-5.981)
+      for(const y of [1.085,1.33,2.02])checkCasement(y,z,null)
+    }
+  }
   assert(valid(-4.09,8.50,0)&&!valid(-2.77,8.50,0)&&!valid(-4.09,8.91,0))
   const right=flat.getObjectByName('洞洞板右侧白柜')
   const end=new T.Box3().setFromObject(right,true)

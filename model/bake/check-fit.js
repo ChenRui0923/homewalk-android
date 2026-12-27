@@ -11,6 +11,12 @@ export function checkFit(root,list,valid) {
   const desk=dims(list.table.g.children[0])
   near(desk.x,.80)
   near(desk.z,1.20)
+  const dining=dims(list.dining.g.children[0])
+  near(dining.x,1.2);near(dining.z,1.2);near(dining.y,.75)
+  for(const id of ['bar-a','bar-b']){
+    const size=dims(list[id].g.children[0])
+    assert(Math.abs(size.y-.90)<.002 && Math.abs(size.x-.45)<.002 && Math.abs(size.z-.44)<.002)
+  }
   const beds=[]
   root.traverse(o=>{if(o.name==='床垫')beds.push(new T.Box3().setFromObject(o,true))})
   assert.equal(beds.length,3)

@@ -1,3 +1,5 @@
+import {initial,collision,footprint} from '../src/placement.js'
+import assert from 'node:assert/strict'
 import {checkSurfaces} from './check-surfaces.js'
 import {checkFit} from './check-fit.js'
 import {checkKitchen} from './check-kitchen.js'
@@ -10,7 +12,19 @@ import * as T from 'three'
 import {createCanvas} from '@napi-rs/canvas'
 global.document={createElement:()=>createCanvas(1,1)}
 const {flat,upper,staticRects,list}=room(new T.Scene())
-const rects=staticRects.concat(Object.values(list).filter(o=>o!==list.trial).map(o=>o.bounds))
+const plan=Object.fromEntries(Object.entries(list).map(([id,item])=>[id,initial(item)]))
+for(const item of Object.values(list)){
+ const why=collision(item,plan[item.id],list,plan,staticRects,upper)
+ assert(!why,item.id+' '+why)
+ const shape=footprint(item,plan[item.id]);item.bounds=shape.bounds;item.bounds.shape=shape
+}
+assert.equal(collision(list['stool-a'],{...plan['stool-a'],x:.49},list,plan,staticRects,upper),'')
+assert(collision(list.dining,{...plan.dining,x:1.8},list,plan,staticRects,upper))
+assert(collision(list['bar-a'],plan['bar-b'],list,plan,staticRects,upper))
+assert.equal(collision(list.dining,{...plan.dining,x:.15},list,plan,staticRects,upper),'')
+console.log('Placement verified for',Object.keys(plan).length,'pieces')
+const rects=staticRects.concat(Object.values(list).filter(o=>!o.hidden&&!o.up).map(o=>o.bounds))
+upper.push(...Object.values(list).filter(o=>o.up).map(o=>o.bounds))
 const valid=(x,z,y)=>walk(x,z,y,.173,rects,upper),n=20
 const id=(x,z,y)=>x*1e6+z*1e3+Math.round(y*20)
 function search(xx,zz,yy){
@@ -36,7 +50,7 @@ function search(xx,zz,yy){
  }
  if(failures)process.exitCode=1
 }
-search(-.31,2.91,0);search(-3.16,-.30,2.95)
+search(views[0][0],views[0][1],0);search(-3.16,-.30,2.95)
 checkKitchen(flat,valid)
 checkView(flat)
 checkPanels(flat)

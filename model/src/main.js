@@ -1,3 +1,4 @@
+import {editor} from './editor.js'
 import * as T from 'three'
 import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js'
 import {addLandingDoor} from './bedrooms.js'
@@ -64,12 +65,12 @@ function boot(){
  const rooms3d={};for(const name of ['二层 · 主卧','二层 · 主卫','一层 · 阳台侧次卧','一层 · 厨房侧卧室','开放厨房','入户玄关','过厅','洗衣阳台'])rooms3d[name]=flat.getObjectByName(name)
  const {group:avatar,pose}=createAvatar()
  const player=new T.Group();player.add(avatar);scene.add(player)
- kit(player).shadow(0,0,.65,.51,.42,.006)
+ kit(player).shadow(0,0,.65,.51,.21,.006)
  const keys=new Set(),joystick={x:0,y:0},knob=$('.stick span'),pad=$('.stick')
  let y=0
- let x=0,z=0,yaw=0,pitch=0,third=false,rects=[],dirty=true,phase=0,pace=0,last=0
+ let x=0,z=0,yaw=0,pitch=0,third=false,rects=staticRects,upperRects=upper,dirty=true,phase=0,pace=0,last=0
  function legal(a,b,r=.173,all=rects){
-  return walk(a,b,y,r,all,upper)
+  return walk(a,b,y,r,all,all===staticRects?upper:upperRects)
  }
  let spot=-1
  function activeSpot(i=where(x,z,y,yaw)){
@@ -79,28 +80,23 @@ function boot(){
   $$('[data-view]').forEach(b=>b.setAttribute('aria-pressed',String(+b.dataset.view===i)))
   $$('[data-direct]').forEach(b=>b.setAttribute('aria-pressed',String(+b.dataset.direct===i)))
  }
+ function clearPosition(){
+   if(legal(x,z))return
+   // Recover the nearest free standing point after a plan change or teleport.
+   for(let radius=.05;radius<=3;radius+=.05)for(let i=0;i<32;i++){
+     const angle=i*PI/16,tx=x+radius*Math.cos(angle),tz=z+radius*Math.sin(angle)
+     if(legal(tx,tz)&&Math.abs(stairHeight(tx,tz,y)-y)<.01){x=tx;z=tz;return}
+   }
+ }
  function go(i){
   door.visible=i===reverse
   gate=0;door.rotation.y=0;action.hidden=!door.visible
-  ;[x,z,yaw,pitch,y]=views[i];pace=0;phase=0;dirty=true;activeSpot(i)
+  ;[x,z,yaw,pitch,y]=views[i];pace=0;phase=0;clearPosition();dirty=true;activeSpot(i)
  }
  function setMode(t){
   third=t;$('#first').setAttribute('aria-pressed',!t);$('#third').setAttribute('aria-pressed',t)
   dirty=true
  }
- function layout(update=true){
-  const flags={sofa:$('#sofa').checked,alcove:$('#alcove').checked,trial:$('#trial').checked}
-  rects=staticRects.slice()
-  for(const [id,o] of Object.entries(list)){
-   o.g.visible=flags[id]??flags.alcove
-   if(o.g.visible)rects.push(o.bounds)
-  }
-  if(!legal(x,z))go(0)
-  if(update)try{localStorage.setItem('residence-f1-v1',JSON.stringify(flags))}catch{}
-  renderer.shadowMap.needsUpdate=dirty=true
- }
- try{const state=JSON.parse(localStorage.getItem('residence-f1-v1'))
- if(state)for(const id of ['trial','sofa','alcove'])if(typeof state[id]==='boolean')$('#'+id).checked=state[id]}catch{}
  const viewsById={landing:12,door:14,reverse:15,kitchen:3,fridge:13,corner:17,desk:11,bedroom:7,window:16,master:8,living:0}
  function restoreView(){
   const id=location.hash.slice(1)
@@ -112,12 +108,27 @@ function boot(){
   go(Object.hasOwn(viewsById,id)?viewsById[id]:0)
  }
  addEventListener('hashchange',restoreView)
- restoreView();layout(false)
- function resetToggle(all){
-  $('#sofa').checked=$('#alcove').checked=all;$('#trial').checked=false;layout()
- }
- for(const input of $$('input'))input.onchange=()=>layout()
- $('#restore').onclick=()=>resetToggle(true);$('#empty').onclick=()=>resetToggle(false)
+ restoreView()
+ const layout=editor({list,flat,scene,camera,staticRects,upper,heading:()=>yaw,
+  onOpen(){
+   stop();setMode(false)
+   return [spot,y>2.35]
+  },
+  sync(down,up){
+   if(down){rects=down;upperRects=up;clearPosition()}
+   dirty=true
+  },
+  focus(item,state){
+    go(item.view)
+    if(item.id.startsWith('bar-')){x=-1.001;z=4.288;clearPosition()}
+    if(item.id==='side-up'){x=-3.181;z=-.876;clearPosition()}
+    if(item.id==='side-north'){x=-3.15;z=7.481;clearPosition()}
+    const dx=x-state.x,dz=z-state.z
+    yaw=Math.atan2(dx,dz)
+    pitch=-Math.atan2(1.48-(item.id==='console'?.24:.53),Math.max(.24,Math.hypot(dx,dz)))
+    dirty=true
+  }
+ })
  $('#first').onclick=()=>setMode(false);$('#third').onclick=()=>setMode(true)
  $('#reset').onclick=()=>go(0)
  $$('[data-view]').forEach(b=>b.onclick=()=>{$('#places').close();go(+b.dataset.view)})
@@ -126,7 +137,7 @@ function boot(){
  function modal(id){
    stop();$(id).showModal()
  }
- $('#showLayout').onclick=()=>modal('#layout')
+ $('#showLayout').onclick=layout.open
  $('#showGallery').onclick=()=>{stop();openGallery(spot)}
  $('#showHelp').onclick=()=>modal('#help')
  for(const d of $$('dialog')){
@@ -145,13 +156,17 @@ function boot(){
  let drag=null,joyID=null
  canvas.onpointerdown=e=>{
   if(drag||e.button!==0)return
-  canvas.setPointerCapture(e.pointerId);drag={x:e.clientX,y:e.clientY,id:e.pointerId}
+  canvas.setPointerCapture(e.pointerId);drag={x:e.clientX,y:e.clientY,id:e.pointerId,travel:0}
  }
  canvas.onpointermove=e=>{
   if(drag?.id!==e.pointerId)return
   const k=2.3/Math.max(385,Math.min(innerWidth,innerHeight))
   yaw+=(e.clientX-drag.x)*k;pitch=clamp(pitch+(e.clientY-drag.y)*k,-1.16,.94)
+  drag.travel+=Math.hypot(e.clientX-drag.x,e.clientY-drag.y)
   drag.x=e.clientX;drag.y=e.clientY;dirty=true
+ }
+ canvas.onpointerup=e=>{
+  if(drag?.id===e.pointerId&&drag.travel<7)layout.pick(e.clientX,e.clientY)
  }
  canvas.onlostpointercapture=()=>drag=null
  function joyMove(e){
@@ -169,6 +184,7 @@ function boot(){
  addEventListener('blur',stop)
  document.addEventListener('visibilitychange',stop)
  addEventListener('keydown',e=>{
+  if(e.code==='Escape'&&layout.dialog.open)layout.dialog.close()
   if(e.metaKey||e.ctrlKey||e.altKey||$('dialog[open]'))return
   const k=e.code
   if(k==='KeyV'&&!e.repeat)setMode(!third)
@@ -191,7 +207,7 @@ function boot(){
      if(legal(x,nz)){z=nz;y=stairHeight(x,z,y)}
    }
    const dx=Math.hypot(x-ox,z-oz)
-   if(dx>.00001){phase+=6.55*dx;dirty=true}
+   if(dx>.00001){phase+=5.05*dx;dirty=true}
    const next=dx>.00001?clamp(dx/dt/1.45,0,1):0
    if(Math.abs(pace-next)>.002){pace=T.MathUtils.damp(pace,next,17,dt);dirty=true}else pace=next
    // Show the actual leaf in the reverse view. Open it as one approaches.
@@ -209,7 +225,7 @@ function boot(){
    player.position.set(x,y,z);player.rotation.y=yaw
    const portrait=camera.aspect<.86
    if(third){
-    pose(phase,pace)
+    pose(phase,pace,{forward,right,dt})
     // Shorten the boom at walls and cabinetry. A near-wall fallback keeps the view clear.
     let dist=.025
     const clip=staticRects
@@ -227,9 +243,15 @@ function boot(){
     camera.position.set(x,y+1.48,z);camera.rotation.set(pitch,yaw,0)
     camera.fov=portrait?85:clamp(67-(camera.aspect-1.38)*14,52,76)
    }
+   if(layout.dialog.open){
+    const box=layout.dialog.getBoundingClientRect()
+    // Shift the projection so aiming a piece centres it in the unobscured area.
+    const low=box.top>innerHeight*.38&&innerWidth<=760&&innerHeight>530
+    camera.setViewOffset(innerWidth,innerHeight,low?0:(innerWidth-box.left)/2,low?(innerHeight-box.top)/2:0,innerWidth,innerHeight)
+   }else if(camera.view?.enabled)camera.clearViewOffset()
    camera.updateProjectionMatrix()
    const light=scene.getObjectByName("餐厅吊灯")
-   if(light)light.visible=Math.hypot(camera.position.x,camera.position.z-3.10)>.54||!third
+   if(light)light.visible=Math.hypot(camera.position.x,camera.position.z-3.10)>1.11||!third
    const above=y>2.08,nearStair=x< -1.62&&z>.79&&z<4.36
    rooms3d['二层 · 主卧'].visible=above||nearStair
    rooms3d['二层 · 主卫'].visible=above||nearStair
