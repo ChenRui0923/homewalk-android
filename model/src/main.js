@@ -73,7 +73,7 @@ function boot(){
  function legal(a,b,r=.173,all=rects){
   return walk(a,b,y,r,all,all===staticRects?upper:upperRects)
  }
- let spot=-1
+ let spot=-1,sofaView=false
  function activeSpot(i=where(x,z,y,yaw)){
   if(i===spot)return
   spot=i
@@ -90,6 +90,7 @@ function boot(){
    }
  }
  function go(i){
+  sofaView=false
   door.visible=i===reverse
   gate=0;door.rotation.y=0;action.hidden=!door.visible
   ;[x,z,yaw,pitch,y]=views[i];pace=0;phase=0;clearPosition();dirty=true;activeSpot(i)
@@ -101,6 +102,12 @@ function boot(){
  const viewsById={landing:12,door:14,reverse:15,kitchen:3,fridge:13,corner:17,desk:11,bedroom:7,window:16,master:8,living:0}
  function restoreView(){
   const id=location.hash.slice(1)
+  if(id==='sofa'){
+   go(0)
+   x=-1.32;z=-.18;yaw=-half;pitch=-.313;sofaView=true
+   clearPosition()
+   return
+  }
   if(id==='wardrobe'){
    go(6)
    x=-2.88;z=.823;yaw=-.76;pitch=-.08
@@ -136,6 +143,15 @@ function boot(){
          if(Math.abs(tx)<1.81&&legal(tx,tz)){x=tx;z=tz;break aisle}
         }
       }
+    }
+    if(item.id==='sofa'){
+      x=-1.32;z=state.z;clearPosition();sofaView=true
+    }
+    if(item.alternate||item.id==='tray'){
+      // Look from the aisle rather than through the armrest.
+      const a=state.angle*PI/180
+      x=state.x-1.35*Math.cos(a);z=state.z+1.35*Math.sin(a)
+      if(!legal(x,z)){x=-.56;z=state.z;clearPosition()}
     }
     if(item.id.startsWith('bar-')){x=-1.001;z=4.288;clearPosition()}
     if(item.id==='side-up'){x=-3.181;z=-.876;clearPosition()}
@@ -247,6 +263,7 @@ function boot(){
    const dv=1.45*dt/Math.max(1,Math.hypot(forward,right))
    const ox=x,oz=z,c=Math.cos(yaw),s=Math.sin(yaw)
    if(forward||right){
+     sofaView=false
      const nx=x+dv*(right*c-forward*s),nz=z+dv*(-right*s-forward*c)
      if(legal(nx,z)){x=nx;y=stairHeight(x,z,y)}
      if(legal(x,nz)){z=nz;y=stairHeight(x,z,y)}
@@ -287,6 +304,8 @@ function boot(){
    }else{
     camera.position.set(x,y+1.48,z);camera.rotation.set(pitch,yaw,0)
     camera.fov=portrait?85:clamp(67-(camera.aspect-1.38)*14,52,76)
+    // Keep both side pieces in the sofa overview, even on tall phones.
+    if(sofaView)camera.fov=Math.max(camera.fov,Math.min(122,360/PI*Math.atan(.805/camera.aspect)))
    }
    if(layout.dialog.open&&!layout.dialog.classList.contains("quick")){
     const box=layout.dialog.getBoundingClientRect()

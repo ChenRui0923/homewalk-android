@@ -97,7 +97,7 @@
   <select id="distance" aria-label="每步距离"><option value="5">5 cm</option><option value="10" selected>10 cm</option><option value="25">25 cm</option></select>
   <button id="undo">撤销</button><button id="resetPiece">单件复位</button><button id="copyPlan">复制到 B</button><button id="restore">重置方案</button>
  </div>
- <div class="layoutFoot"><div id="layoutStatus" role="status"></div><button id="linkSeats" hidden>桌椅联动</button><button id="quickUndo">撤销</button><button id="empty">隐藏本区</button></div>
+ <div class="layoutFoot"><div id="layoutStatus" role="status"></div><button id="swapCart" hidden>换三层</button><button id="linkSeats" hidden>桌椅联动</button><button id="quickUndo">撤销</button><button id="empty">隐藏本区</button></div>
 </dialog>
 <dialog id="help" aria-labelledby="helpTitle">
  <div class="row"><h2 id="helpTitle">漫游说明</h2><button data-close aria-label="关闭"><svg><use href="#close"/></svg></button></div>
@@ -105,9 +105,9 @@
  <p>拖动画面环视，用左下角摇杆、WASD 或方向键移动。按 Q / E 转向，按 V 切换人称，按 R 回到起点。下方地点可以直接跳转。</p>
  <p>选「窗外街景」后左右移动，可以比较近楼和远景的视差。「回望房门」展示关门状态，向前靠近时会自动开门。</p>
  <h3>家具试摆</h3>
- <p>长按家具约 0.4 秒，选中后直接拖动，松手保存。试摆时可直接拖另一件家具，划空白处环视。用「精调」或沙发图标打开清单，找回隐藏的家具，按箭头微调位置。<br>圆桌默认带动附近的餐椅，点「桌椅联动」可切换。单独选椅子可拉开或靠桌归位。方案 A、B 独立保存在本机，复制会覆盖另一方案，可撤销。精渲图展示初始布置。</p>
+ <p>长按家具约 0.4 秒，选中后直接拖动，松手保存。试摆时可直接拖另一件家具，划空白处环视。用「精调」或沙发图标打开清单，找回隐藏的家具，按箭头微调位置。<br>长按藤编柜可原地换两层或三层。要同时摆放两款，可先移开当前柜子，再从清单选另一款并点「显示」。<br>圆桌默认带动附近的餐椅，点「桌椅联动」可切换。单独选椅子可拉开或靠桌归位。方案 A、B 独立保存在本机，复制会覆盖另一方案，可撤销。精渲图展示初始布置。</p>
  <h3>按实拍重建 · 尺寸待校准</h3>
- <p>餐桌直径 120 厘米，高 75 厘米。绳编椅为 50 × 48 × 78.5 厘米，全木椅座宽 45 厘米，其他椅子按图片比例估算。阳台桌为 120 × 80 厘米。一楼两张床宽 1.8 米，二楼床宽 2 米。飘窗进深、床边过道和厨房高低台按照片估算，楼层高差暂估 2.95 米。</p>
+ <p>沙发框架宽 270 厘米，含扶手宽 300 厘米，深 100 厘米，高 90 厘米。藤编柜窄边 30 厘米、深 40 厘米，两层高 56.3 厘米，三层高 86 厘米。圆边几直径 40 厘米，高 50 厘米。<br>餐桌直径 120 厘米，高 75 厘米。绳编椅为 50 × 48 × 78.5 厘米，全木椅座宽 45 厘米，其他椅子按图片比例估算。阳台桌为 120 × 80 厘米。一楼两张床宽 1.8 米，二楼床宽 2 米。飘窗进深、床边过道和厨房高低台按照片估算，楼层高差暂估 2.95 米。</p>
  <div class="legend"><i></i><span>入户门的门面和锁具、楼梯转角尺寸还需核对。窗外的楼群和道路按视频估算位置，以三维场景呈现。楼距、层高和道路走向仍为近似值。</span></div>
 </dialog>
 <div id="loading">

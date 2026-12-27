@@ -11,6 +11,7 @@ import {buildLaundry} from './laundry.js'
 import {createDiningTable,createCordChair,createWoodChair} from './dining.js'
 import {seats} from './dining-layout.js'
 import {createBarChair} from './bar.js'
+import {createCaneCart,createTray} from './lounge.js'
 import {createSofa} from './sofa.js'
 import {createChair,createTable,createStool} from './alcove.js'
 
@@ -174,7 +175,11 @@ function storage(g,m){
 }
 
 export const furniture=[
- {id:'sofa',view:0,name:'油蜡皮沙发',make:createSofa,x:1.498,z:-.405,angle:-90,w:.963,d:2.835},
+ {id:'sofa',view:0,name:'油蜡皮沙发',size:'框架 270 · 含扶手 300 cm',make:createSofa,x:1.475,z:-.18,angle:-90,w:1,d:3},
+ // Front view from the TV wall. Left is the balcony (-Z), right is dining.
+ {id:'cart2',view:0,name:'两层藤编柜',size:'30 × 40 × 56.3 cm',make:()=>createCaneCart(2),x:1.268,z:-1.89,angle:-90,w:.4,d:.3,alternate:'cart3'},
+ {id:'cart3',view:0,name:'三层藤编柜',size:'30 × 40 × 86 cm',make:()=>createCaneCart(3),x:1.268,z:-1.89,angle:-90,w:.4,d:.3,alternate:'cart2',hidden:true},
+ {id:'tray',view:0,name:'弧切圆边几',size:'直径 40 × 高 50 cm',make:createTray,x:1.21,z:1.59,angle:-56,w:.4,d:.4,round:true},
  {id:'table',view:1,name:'胡桃木茶桌',make:createTable,x:.217,z:-2.926,angle:90,w:.80,d:1.20},
  {id:'chair',view:1,name:'苔绿扶手茶椅',size:'约 65 × 72 × 85 cm',make:createChair,x:1.079,z:-3.074,angle:-86,w:.72,d:.65},
  {id:'stool-a',view:1,name:'窗旁方凳',make:createStool,x:.201,z:-3.197,angle:0,w:.32,d:.32},
@@ -212,6 +217,7 @@ export function room(scene){
  const list={}
  for(const item of furniture){
   const g=new T.Group(),o=item.make()
+  g.visible=!item.hidden
   g.name=item.name;g.add(o);g.position.set(item.x,0,item.z)
   // The four chairs store dimensions in seat coordinates. Existing pieces
   // use their axis-aligned dimensions at the original placement.
@@ -221,6 +227,8 @@ export function room(scene){
   const {shadow}=kit(g)
   shadow(0,0,item.w*1.59,item.d*1.37,item.seat?.25:.43)
   shadow(0,0,item.w*1.23,item.d*1.18,item.seat?.24:.39)
+  if(item.alternate)for(const xx of [-.17,.17])for(const zz of [-.122,.122])shadow(xx,zz,.075,.072,.55)
+  if(item.id==="tray")shadow(0,0,.255,.255,.83)
   if(item.id==="sofa"){for(const xx of [-.365,.36]) for(const zz of [-1.29,0,1.29]){shadow(xx,zz,.38,.46,.49)}}
   flat.add(g)
   const {make,...spec}=item

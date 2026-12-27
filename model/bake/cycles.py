@@ -15,6 +15,7 @@ p.add_argument('--exposure',type=float,default=-.345)
 p.add_argument('--views',default='living')
 p.add_argument('--save',action='store_true')
 p.add_argument('--tag',default='')
+p.add_argument('--tall-cart',action='store_true',help='Show the three-tier cane cart in place of the two-tier one')
 args=p.parse_args(sys.argv[sys.argv.index('--')+1:] if '--' in sys.argv else [])
 root=P(__file__).resolve().parents[1];base=root/args.src;out=root/args.out;out.mkdir(parents=True,exist_ok=True)
 oidn=next((root/'study/cycles').glob('oidn*/bin/oidnDenoise'),shutil.which('oidnDenoise'))
@@ -40,7 +41,7 @@ world.node_tree.nodes.get('Background').inputs[1].default_value=.36
 names={'quilt':'ticking.jpg','oak':'wood_floor_diff_2k.jpg','oakR':'wood_floor_rough_1k.jpg','oakN':'wood_floor_nor_gl_2k.jpg','veneer':'veneer.jpg','veneerN':'smoked_walnut_veneer_nor_gl_1k.jpg','hide':'brown_leather_nor_gl_1k.jpg','skyline':'sky.jpg','street':'road.jpg'}
 outside=('skyline','avenue','hills','facade','district','foliage','street')
 names.update({k:k+'.jpg' for k in outside[1:-1]})
-patterns=('cordWeave','cordWrap','thread','travertine')
+patterns=('cordWeave','cordWrap','thread','travertine','cane')
 def image(k):
     path=base/(k+'.png') if k in patterns else root/'src/maps'/names[k]
     im=bpy.data.images.load(str(path),check_existing=True)
@@ -200,7 +201,7 @@ def material(r,role):
     link(q,output.inputs[0]);return mat
 def region(r,mid):
     if r['kind']==1:return '活动家具 · 皮沙发'
-    if r['kind']==2:return '活动家具 · '+r.get('piece','窗边')
+    if r['kind'] in (2,4,5):return '活动家具 · '+r.get('piece','窗边')
     if mid[1]>2.84 and mid[2]<1.08:return '二层 · 主卧'
     if mid[0]<-2.2 and mid[2]>4.04:return '一层 · 北卧'
     if mid[0]<-2.2 and mid[2]<-2.3:return '一层 · 洗衣阳台'
@@ -257,6 +258,10 @@ with (base/'blender.bin').open('rb') as f:
         place(ob,'二层 · 卧室门扇')
         ob.hide_render=ob.hide_viewport=True;door_parts.append(ob)
     else:place(ob,'窗景' if isbg else region(r,mid))
+    # Both carts are available as complete collections. Only one is on by default.
+    if r['kind'] in (4,5):
+        layer=bpy.data.collections[region(r,mid)]
+        layer.hide_render=layer.hide_viewport=(r['kind']==4) != args.tall_cart
     mesh.materials.append(material(r,role))
     if isbg:ob.visible_shadow=False;ob.visible_diffuse=False
     if role in ('纱帘','玻璃','烟色玻璃'):ob.visible_shadow=False
@@ -293,7 +298,7 @@ positions={
  'kitchen':((-.84,1.414,.42),(.235,.748,3.643),21.6),
  'table':((-1.06,1.258,-1.46),(.49,.677,-3.17),22.6),
  'sink':((1.193,1.49,5.325),(2.047,1.022,7.514),18.8),
- 'sofa':((-1.37,1.34,1.07),(1.44,.682,-.40),24.0),
+ 'sofa':((-1.48,1.18,.155),(1.32,.669,-.165),19.8),
  'wc':((-4.45,1.54,2.482),(-5.77,1.358,3.19),15.4),
  'under':((-2.818,1.365,1.203),(-2.984,1.09,2.765),16.8),
  'pegboard':((-3.875,1.41,8.044),(-4.036,1.149,4.575),23.2),

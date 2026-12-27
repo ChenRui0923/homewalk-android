@@ -8,6 +8,33 @@ export function checkFit(root,list,valid) {
   const dims = o => new T.Box3().setFromObject(o,true).getSize(new T.Vector3())
   const near = (actual,expected) => assert(Math.abs(actual-expected)<.0001,
     'Expected '+expected+' m, got '+actual+' m')
+  // Exclude the soft contact shadows from all physical measurements.
+  const body=id=>new T.Box3().setFromObject(list[id].g.children[0],true)
+  const sofa=body('sofa'),frame=new T.Box3()
+  const sofaSize=sofa.getSize(new T.Vector3())
+  near(sofaSize.z,3);near(sofaSize.x,1);near(sofaSize.y,.90)
+  list.sofa.g.traverse(o=>{
+    if(!o.isMesh)return
+    const box=new T.Box3().setFromObject(o,true)
+    if(o.name==='扶手外板')frame.union(box)
+    if(o.name==='翻卷扶手')near(box.max.y,.67)
+    if(o.name==='绗缝座垫')near(box.max.y,.45)
+    if(o.name==='承托底框')near(box.min.y,.12)
+  })
+  near(frame.max.z-frame.min.z,2.70)
+  for(const [id,h] of [['cart2',.563],['cart3',.86]]){
+    const box=body(id),size=box.getSize(new T.Vector3())
+    near(size.z,.3);near(size.x,.4);near(size.y,h)
+    near(sofa.min.z-box.max.z,.060);near(box.min.z+2.10,.060)
+    near(box.min.y,0)
+  }
+  const table=body('tray'),size=table.getSize(new T.Vector3())
+  // The round tray has a discretised rim, compare its full local diameter.
+  const tray=list.tray.g.children[0].clone()
+  tray.rotation.set(0,0,0)
+  near(dims(tray).x,.40);near(dims(tray).z,.40);near(size.y,.50)
+  assert(table.min.z-sofa.max.z>.069)
+  console.log('Sofa frame, leather, seat, arms, cane carts, tray and side gaps verified')
   const desk=dims(list.table.g.children[0])
   near(desk.x,.80)
   near(desk.z,1.20)

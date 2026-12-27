@@ -214,6 +214,7 @@ nav.glass button{padding:0 clamp(11px,1.33vw,24px);font-size:14px}
 @keyframes hold{0%,32%{opacity:0;scale:1.3}55%,100%{opacity:1;scale:1}}
 #quickName,#quickUndo,#layout .quickTurn,#layout [hidden],#layout.quick :is(.plans,h2,.chooser,.positioner,.details,.tools,#empty){display:none}
 #layout #quick{padding:0 10px;width:auto;font-size:13px;background:#eeeae1}
+#layout #swapCart{font-size:14px;color:white;padding:6px 11px;background:#475c4c;border-radius:18px;white-space:nowrap}
 #layout #linkSeats{padding:4px 8px;font-size:12px;border-radius:14px;background:#eeeae1;box-shadow:none}
 #layout #linkSeats[aria-pressed=true]{color:white;background:#475c4c}
 #layout #linkSeats[aria-pressed=true]::before{content:'✓';margin-right:-5px}

@@ -1,3 +1,4 @@
+import {upgradeLounge,swapCart} from '../src/lounge-layout.js'
 import {seats,arrange,tuck} from '../src/dining-layout.js'
 import {initial,collision,footprint} from '../src/placement.js'
 import assert from 'node:assert/strict'
@@ -22,7 +23,28 @@ for(const item of Object.values(list)){
 assert.equal(collision(list['stool-a'],{...plan['stool-a'],x:.49},list,plan,staticRects,upper),'')
 assert(collision(list.dining,{...plan.dining,x:1.8},list,plan,staticRects,upper))
 assert(collision(list['bar-a'],plan['bar-b'],list,plan,staticRects,upper))
-assert.equal(Object.keys(plan).length,21)
+assert.equal(Object.keys(plan).length,24)
+const check=(o,s,p)=>collision(o,s,list,p,staticRects,upper)
+assert(plan.cart2.visible&&!plan.cart3.visible&&plan.tray.visible)
+assert(check(list.cart3,{...plan.cart3,visible:true},plan))
+const high={...plan,...swapCart(plan,'cart2','cart3')}
+assert(!high.cart2.visible&&high.cart3.visible)
+assert.equal(check(list.cart3,high.cart3,high),'')
+assert.deepEqual({...high,...swapCart(high,'cart3','cart2')},plan)
+const both={...high,cart2:{...plan.cart2,x:.68}}
+assert.equal(check(list.cart2,both.cart2,both),'')
+assert.equal(check(list.cart3,both.cart3,both),'')
+const old={sofa:{...plan.sofa,x:1.498,z:-.405,color:3}}
+const upgraded=structuredClone({...plan,...old})
+upgradeLounge(upgraded,old,list,check)
+assert.deepEqual(upgraded.sofa,{...plan.sofa,color:3})
+assert(upgraded.cart2.visible&&upgraded.tray.visible&&!upgraded.cart3.visible)
+const custom=structuredClone(plan)
+custom.sofa.z+=.11
+custom.sofa.x-=.22
+upgradeLounge(custom,{sofa:custom.sofa},list,check)
+assert(Math.abs(custom.cart2.z-plan.cart2.z-.11)<1e-6)
+assert(Math.abs(custom.tray.x-plan.tray.x+.22)<1e-6)
 assert.deepEqual(seats.map(o=>o.cord),[true,false,true,false])
 assert.equal(Object.values(list).filter(o=>o.seat).length,4)
 assert.equal(Object.keys(plan).filter(id=>id.startsWith('bar-')).length,2)

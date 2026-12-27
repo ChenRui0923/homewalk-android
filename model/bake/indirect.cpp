@@ -67,6 +67,14 @@ void fill(){
  ceiling(-.02,2.59,-1.826,3.53,.04,.191,2.6);
 }
 RTCScene scene;
+// The two carts are alternatives at one location. Both see the sofa
+// and their own shelves, but neither casts a shadow on the other.
+inline unsigned geometryMask(unsigned kind){
+ return kind==0?1:kind==4?4:kind==5?8:2;
+}
+inline unsigned lightingMask(unsigned kind){
+ return kind==0?1:kind==4?7:11;
+}
 inline bool visible(V p,V v,unsigned mask){
  RTCRay ray={p.x,p.y,p.z,.00015f,v.x,v.y,v.z,0,.99998f,mask,0,0};
  rtcOccluded1(scene,&ray);
@@ -93,7 +101,7 @@ int main(int argc,char**argv){
    auto mesh=rtcNewGeometry(device,RTC_GEOMETRY_TYPE_TRIANGLE);
    rtcSetSharedGeometryBuffer(mesh,RTC_BUFFER_TYPE_VERTEX,0,RTC_FORMAT_FLOAT3,&nodes[a],0,sizeof(Node),k.count);
    rtcSetSharedGeometryBuffer(mesh,RTC_BUFFER_TYPE_INDEX,0,RTC_FORMAT_UINT3,&tri[b],0,sizeof(Tri),k.faces);
-   rtcSetGeometryMask(mesh,k.kind==0?1:2);
+   rtcSetGeometryMask(mesh,geometryMask(k.kind));
    rtcCommitGeometry(mesh);rtcAttachGeometryByID(scene,mesh,i);rtcReleaseGeometry(mesh);
   }
   a+=k.count;b+=k.faces;
@@ -111,7 +119,7 @@ int main(int argc,char**argv){
  for(int i=0;i<v;i++){
   // Movable objects receive light and self-occlusion. Their contact marks
   // travel with them, so never imprint them on the static architecture.
-  const unsigned mask=parts[obj[i]].kind==0?1:3;
+  const unsigned mask=lightingMask(parts[obj[i]].kind);
   auto&nd=nodes[i];const V n=nd.n;
   V d=adj[i]*(1.f/max(cnt[i],1u));d=d-n*d.dot(n);
   const V p=nd.p+n*.0015f+d*.004f;
@@ -162,7 +170,7 @@ int main(int argc,char**argv){
  for(int pass=0;pass<2;pass++){
   #pragma omp parallel for schedule(dynamic,256)
   for(int i=0;i<v;i++){
-   const unsigned mask=parts[obj[i]].kind==0?1:3;
+   const unsigned mask=lightingMask(parts[obj[i]].kind);
    auto p=q[i],n=nodes[i].n;
    V tangent=n.cross(abs(n.y)<.92?V{0,1,0}:V{0,0,1}).unit(),up=n.cross(tangent);
    V illumination;float occlusion=0;

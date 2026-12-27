@@ -1,11 +1,12 @@
 import * as T from 'three'
 import {seats,arrange,tuck} from './dining-layout.js'
-import {initial,footprint,collision} from './placement.js'
+import {upgradeLounge,swapCart} from './lounge-layout.js'
+import {initial,footprint,collision,overlaps} from './placement.js'
 
 const key='homewalk-layout-2'
 const byId=id=>document.getElementById(id)
 const topics=[
- ['客厅',['sofa','console','trial']],['餐厨',['dining',...seats.map(o=>o.id),'bar-a','bar-b']],
+ ['客厅',['sofa','cart2','cart3','tray','console','trial']],['餐厨',['dining',...seats.map(o=>o.id),'bar-a','bar-b']],
  ['窗边茶区',['table','chair','stool-a','stool-b']],
  ['餐厅旁卧室',['office','bed-north','side-north']],
  ['阳台侧卧室',['swivel','bed-south']],['二楼主卧',['bed-up','side-up']]
@@ -28,7 +29,12 @@ function prepColor(item){
    const target=leather?m.name==='油蜡牛皮'||m.name==='床头软皮'||m.name==='橄榄绿油蜡皮':
      fabric?['苔绿亚麻','燕麦色织物','书桌椅布面'].includes(m.name):m.map?.name==='veneer'
    if(!target)return
-   if(!mats.has(m))mats.set(m,m.clone())
+   if(!mats.has(m)){
+     // Material.clone omits the sofa's view-dependent wax highlights.
+     const copy=m.clone()
+     copy.onBeforeCompile=m.onBeforeCompile
+     mats.set(m,copy)
+   }
    ch.material=mats.get(m)
  })
  const values=leather?palettes.leather:fabric?palettes.fabric:palettes.wood
@@ -93,13 +99,14 @@ export function editor({list,flat,scene,camera,staticRects,upper,sync,focus,head
   for(const s of seats)if(!saved?.plans?.[i]?.[s.id]){
    plan[s.id]={...plan[s.id],...tuck(s,plan.dining),visible:plan.dining.visible}
   }
+  upgradeLounge(plan,saved?.plans?.[i],list,blocked)
   for(const o of [...seats.map(s=>list[s.id]),...items.filter(o=>!o.seat)])
    if(blocked(o,plan[o.id],plan))plan[o.id].visible=false
  }
  const current=()=>plans[slot][item.id]
  const zone=()=>topics.find(([,ids])=>ids.includes(item.id))[1]
  const note='拖动家具，划空白处环视'
- const link=byId('linkSeats'),quick=byId('quick')
+ const link=byId('linkSeats'),quick=byId('quick'),swap=byId('swapCart')
  let linked=true,grab=null
  function compact(value){
   dialog.classList.toggle('quick',value)
@@ -107,9 +114,17 @@ export function editor({list,flat,scene,camera,staticRects,upper,sync,focus,head
   quick.setAttribute('aria-expanded',String(!value))
  }
  let persisted=true
+ function replacesOther(){
+  const s=current()
+  if(!item.alternate||s.visible)return false
+  const other=list[item.alternate],state=plans[slot][other.id]
+  return state.visible&&overlaps(footprint(item,s),footprint(other,state))
+ }
  function update(message=note,error=false){
   const s=current(),finish=colors[item.id]
   outlines(item,s,dialog.open,error)
+  swap.hidden=!item.alternate||!s.visible||plans[slot][item.alternate].visible
+  if(!swap.hidden)swap.textContent=item.id==='cart2'?'换三层':'换两层'
   link.hidden=item.id!=='dining'
   link.setAttribute('aria-pressed',String(linked))
   byId('quickName').textContent=item.name
@@ -117,7 +132,7 @@ export function editor({list,flat,scene,camera,staticRects,upper,sync,focus,head
   select.value=item.id
   byId('measures').textContent=item.size||(item.round?'直径 '+Math.round(item.w*100):Math.round(item.w*100)+' × '+Math.round(item.d*100))+' cm'
   byId('orientation').textContent=s.angle+'°'
-  byId('visibility').textContent=s.visible?'隐藏':'显示'
+  byId('visibility').textContent=s.visible?'隐藏':replacesOther()?'替换':'显示'
   byId('visibility').setAttribute('aria-pressed',String(s.visible))
   byId('finishName').textContent=finish.name
   for(const b of dialog.querySelectorAll('[data-color]')){
@@ -152,8 +167,8 @@ export function editor({list,flat,scene,camera,staticRects,upper,sync,focus,head
   update(message)
   sync(down,up)
  }
- function remember(){
-  history.push(JSON.stringify({slot,plans}))
+ function remember(reselect){
+  history.push(JSON.stringify({slot,plans,reselect}))
   if(history.length>40)history.shift()
  }
  // Test the whole group in its proposed pose before committing any part.
@@ -203,7 +218,18 @@ export function editor({list,flat,scene,camera,staticRects,upper,sync,focus,head
  link.onclick=()=>{linked=!linked;update(linked?'移动或旋转圆桌时，近旁餐椅跟随':'只移动圆桌，椅子留在原位')}
  select.onchange=()=>choose(list[select.value])
  byId('aimPiece').onclick=()=>choose(item)
- byId('visibility').onclick=()=>modify({visible:!current().visible})
+ function replaceCart(){
+   const from=current().visible?item.id:item.alternate,to=list[from].alternate
+   const plan=plans[slot],changed=swapCart(plan,from,to)
+   const error=blocked(list[to],changed[to],{...plan,...changed})
+   if(error){update(error,true);return}
+   remember(from)
+   Object.assign(plan,changed)
+   item=list[to]
+   syncPlan(item.name+' · 高 '+(to==='cart2'?'56.3':'86')+' cm')
+ }
+ swap.onclick=replaceCart
+ byId('visibility').onclick=()=>replacesOther()?replaceCart():modify({visible:!current().visible})
  byId('resetPiece').onclick=()=>{
    const base=initial(item)
    if(item.seat)Object.assign(base,tuck(item,plans[slot].dining),{color:current().color})
@@ -223,6 +249,7 @@ export function editor({list,flat,scene,camera,staticRects,upper,sync,focus,head
  byId('quickUndo').onclick=byId('undo').onclick=()=>{
    if(!history.length)return
    const state=JSON.parse(history.pop());slot=state.slot;plans=state.plans
+   if(state.reselect)item=list[state.reselect]
    syncPlan('已撤销上一步')
  }
  dialog.addEventListener('click',e=>{
@@ -241,27 +268,44 @@ export function editor({list,flat,scene,camera,staticRects,upper,sync,focus,head
   ray.setFromCamera({x:x/innerWidth*2-1,y:1-y/innerHeight*2},camera)
   return ray.ray
  }
+ function owner(object){
+  for(let o=object;o;o=o.parent)if(owners.has(o))return owners.get(o)
+ }
  function grabAt(x,y){
   cast(x,y)
   ray.far=12
-  // Only the first opaque intersection counts. Never move furniture behind a wall.
   const surfaces=[]
   flat.traverseVisible(o=>{if(o.isMesh&&!o.material.transparent)surfaces.push(o)})
-  const hit=ray.intersectObjects(surfaces,false)[0]
-  for(let o=hit?.object;o;o=o.parent){
-   const target=owners.get(o)
-   if(!target)continue
-   if(dialog.open)choose(target,false)
-   else open(target)
-   // Anchor at the touched height so the selected point follows the finger.
-   // When looking nearly level, use screen-space displacement to avoid infinity.
-   const dir=ray.ray.direction
-   const plane=new T.Plane(new T.Vector3(0,1,0),-hit.point.y)
-   grab={x,y,start:current(),point:hit.point,plane,level:dir.y>-.12,
-     scale:2*hit.distance*Math.tan(camera.fov*Math.PI/360)/innerHeight}
-   return true
+  let hit=ray.intersectObjects(surfaces,false)[0],target=owner(hit?.object)
+  // A fingertip can fall just inside the scoop of the pedestal. For a
+  // deliberate hold only, try nearby visible points on the small pieces.
+  // Direct hits always win and dragging blank space still pans immediately.
+  if(!target&&!dialog.open){
+   const small=surfaces.filter(o=>{
+     const item=owner(o)
+     return item?.alternate||item?.id==='tray'
+   })
+   for(const [dx,dy] of [[0,-10],[-10,0],[10,0],[0,10]]){
+    cast(x+dx,y+dy)
+    if(!ray.intersectObjects(small,false).length)continue
+    const nearby=ray.intersectObjects(surfaces,false)[0]
+    if(!small.includes(nearby?.object))continue
+    target=owner(nearby.object)
+    hit=nearby
+    break
+   }
+   cast(x,y)
   }
-  return false
+  if(!target)return false
+  if(dialog.open)choose(target,false)
+  else open(target)
+  // Anchor the original pointer ray at the selected height, including
+  // offset hits. A near-horizontal ray instead uses screen displacement.
+  const plane=new T.Plane(new T.Vector3(0,1,0),-hit.point.y)
+  const point=ray.ray.intersectPlane(plane,new T.Vector3())
+  grab={x,y,start:current(),point,plane,level:!point||ray.ray.direction.y>-.12,
+    scale:2*hit.distance*Math.tan(camera.fov*Math.PI/360)/innerHeight}
+  return true
  }
  function move(x,y){
   if(!grab)return

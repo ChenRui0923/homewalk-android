@@ -29,6 +29,8 @@ function save(o,trace){
  for(let c=o;c;c=c.parent){
   if(c===house.list.trial.g)kind=3
   else if(c===house.list.sofa.g)kind=1
+  else if(c===house.list.cart3.g)kind=4
+  else if(c===house.list.cart2.g)kind=5
   else if(Object.values(house.list).some(k=>k.g===c))kind=2
  }
  const vertices=new Float32Array(count*8)

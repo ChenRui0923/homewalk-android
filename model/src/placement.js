@@ -19,7 +19,7 @@ function separates(a,b){
  const cos=Math.abs(a.c*b.c+a.s*b.s),sin=Math.abs(a.c*b.s-a.s*b.c)
  return Math.abs(u)>=a.w+b.w*cos+b.d*sin-.0001||Math.abs(v)>=a.d+b.d*cos+b.w*sin-.0001
 }
-function overlaps(a,b){
+export function overlaps(a,b){
  if(a.round)return touches(b,a.x,a.z,a.w)
  if(b.round)return touches(a,b.x,b.z,b.w)
  return !separates(a,b)&&!separates(b,a)

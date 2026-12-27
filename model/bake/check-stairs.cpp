@@ -48,7 +48,7 @@ int main(){
   if(fread(&k,sizeof(Part),1,in)!=1 || a+k.count>v || b+k.faces>f)return 2;
   if(fread(&nodes[a],sizeof(Node),k.count,in)!=k.count||
      fread(&tri[b],sizeof(Tri),k.faces,in)!=k.faces)return 2;
-  if(k.kind!=3){
+  if(k.kind!=3 && k.kind!=4){
    auto mesh=rtcNewGeometry(device,RTC_GEOMETRY_TYPE_TRIANGLE);
    rtcSetSharedGeometryBuffer(mesh,RTC_BUFFER_TYPE_VERTEX,0,RTC_FORMAT_FLOAT3,&nodes[a],0,sizeof(Node),k.count);
    rtcSetSharedGeometryBuffer(mesh,RTC_BUFFER_TYPE_INDEX,0,RTC_FORMAT_UINT3,&tri[b],0,sizeof(Tri),k.faces);

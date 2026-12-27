@@ -162,7 +162,7 @@ function cushion(back, side, leather, welt) {
     return [x, yy, zz, tone * (.57 + .43 * clamp(2 * (z + .74))) * (.8 + .2 * clamp(y + 1))]
   }
   const mesh = skin(back ? '绗缝靠背' : '绗缝座垫', xs, angles, profile, leather, welt)
-  mesh.position.set(side * (w + .003), back ? .65 : .304, back ? -.273 : .097)
+  mesh.position.set(side * (w + .003), back ? .6362 : .3144, back ? -.308 : .1206)
   return mesh
 }
 
@@ -170,7 +170,7 @@ function rolledArm(side, leather, welt) {
   // The inside leather rises from the seat and folds over the outside frame.
   const curve = new THREE.CatmullRomCurve3([
     [.127,.413], [.123,.478], [.095,.558], [.028,.604], [-.044,.620],
-    [-.108,.609], [-.148,.564], [-.139,.528], [-.064,.503], [-.013,.497],
+    [-.156,.609], [-.217,.564], [-.201,.528], [-.085,.503], [-.013,.497],
     [.015,.453], [.025,.372], [.026,.23], [.055,.202], [.093,.222], [.112,.298]
   ].map(([z, y]) => new THREE.Vector3(0, y, z)), true)
   const xs = cuts(-.43, .43, 68, [-.428,-.424,-.417,-.407,.407,.417,.424,.428,-.006,0,.006])
@@ -190,13 +190,18 @@ function rolledArm(side, leather, welt) {
   }
   const mesh = skin('翻卷扶手', xs, angles, profile, leather, welt, side)
   mesh.rotation.y = -Math.PI/2
-  mesh.position.set(side * 1.275, 0, .008)
+  // Fit the outer roll to 1.50 m from centre without moving the inner
+  // seam away from the seat. The leather overhangs the frame by 150 mm.
+  const section = new THREE.Box3().setFromObject(mesh.children[0], true)
+  const reach = side > 0 ? -section.min.z : section.max.z
+  mesh.scale.set(1.046, (.670 - .20) / (section.max.y - .20), (.150 + .075) / reach)
+  mesh.position.set(side * 1.275, .20 * (1 - mesh.scale.y), .024)
   return mesh
 }
 
 export function createSofa() {
   const group = new THREE.Group()
-  group.name = '深棕双联皮沙发'
+  group.name = '四人位油蜡皮沙发'
   const grain = leatherGrain()
   const leather = new THREE.MeshPhysicalMaterial({
     name:'油蜡牛皮',color:0x865942,map:grain,roughness:.25,vertexColors:true,
@@ -247,15 +252,15 @@ export function createSofa() {
     mesh.position.set(x,y,z)
     group.add(mesh)
   }
-  part('后框', welt, 2.44, .631, .096, .035, 0, .431, -.417)
+  part('后框', welt, 2.44, .631, .096, .035, 0, .435, -.452)
   for (const s of [-1, 1]) {
     // Keep the piping as a sibling of the hide when material batches are built.
     for (const pieces of [cushion(true, s, leather, welt), cushion(false, s, leather, welt), rolledArm(s, leather, welt)])
       for (const piece of pieces.children.slice()) group.attach(piece)
-    part('承托底框', apron, 1.303, .094, .886, .01, .656*s, .146, -.008)
-    part('扶手外板', apron, .153, .398, .855, .022, 1.288*s, .301, -.012)
-    part('扶手立柱', metal, .048, .519, .048, .023, 1.324*s, .2595, .434)
-    part('外后脚', metal, .042, .156, .044, .008, 1.31*s, .078, -.394)
+    part('承托底框', apron, 1.303, .078, .931, .01, .656*s, .159, -.016)
+    part('扶手外板', apron, .153, .390, .908, .022, 1.2735*s, .315, -.018)
+    part('扶手立柱', metal, .048, .510, .048, .023, 1.326*s, .255, .45)
+    part('外后脚', metal, .042, .156, .044, .008, 1.31*s, .078, -.423)
     for (const z of [-.376, .387]) part('中脚', metal, .03, .122, .036, .007, .089*s, .061, z)
   }
   group.traverse(o => {
