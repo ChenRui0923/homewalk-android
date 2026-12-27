@@ -17,11 +17,12 @@ function selectFrame(b){
  still.alt=b.textContent+' · 三维模型静态精渲'
  for(const item of frames)item.setAttribute('aria-pressed',item===b)
 }
-function openGallery(spot){
+function openGallery(spot,sofaView){
  if(!frames.length)return
  const linked={2:16,5:12,10:12}
  const match=linked[spot]??spot
- selectFrame(frames.find(b=>+b.dataset.scene===match)||frames[0])
+ const front=sofaView&&frames.find(b=>b.dataset.frame==='sofa')
+ selectFrame(front||frames.find(b=>+b.dataset.scene===match)||frames[0])
  gallery.showModal()
  gallery.querySelector('[aria-pressed="true"]').scrollIntoView({block:"nearest",inline:"center"})
 }
@@ -54,12 +55,12 @@ function boot(){
  scene.add(hemi,sky)
  const {flat,staticRects,upper,list}=room(scene)
  shade(flat)
- // Keep both lights registered: switching a piece off only zeros its power,
+ // Keep the lights registered: switching a piece off only zeros its power,
  // so trying different combinations doesn't compile new shader variants.
- const lamps=[['floorLamp',1.317,.39,1.46],['lantern',.195,.068,.79]].map(([id,h,power,range])=>{
+ const lamps=[['floorLamp',1.317,.39,1.46],['lantern',.195,.068,.79],['fern',.20,.066,.72]].map(([id,h,power,range])=>{
    const light=new T.PointLight(0xffc385,0,range,2)
    scene.add(light)
-   return {piece:list[id].g,light,h,power}
+   return {id,piece:list[id].g,light,h,power}
  })
  const door=addLandingDoor(flat,materials()),action=$('#doorAction')
  const reverse=15
@@ -107,14 +108,15 @@ function boot(){
   dirty=true
  }
  const viewsById={landing:12,door:14,reverse:15,kitchen:3,fridge:13,corner:17,desk:11,bedroom:7,window:16,master:8,living:0}
+ function sofaFront(){
+  setMode(false)
+  go(0)
+  x=-1.32;z=-.18;yaw=-half;pitch=-.313;sofaView=true
+  clearPosition()
+ }
  function restoreView(){
   const id=location.hash.slice(1)
-  if(id==='sofa'){
-   go(0)
-   x=-1.32;z=-.18;yaw=-half;pitch=-.313;sofaView=true
-   clearPosition()
-   return
-  }
+  if(id==='sofa')return sofaFront()
   if(id==='wardrobe'){
    go(6)
    x=-2.88;z=.823;yaw=-.76;pitch=-.08
@@ -157,6 +159,7 @@ function boot(){
     if(item.id==='console'||item.host==='console'||item.id==='tree'){
       x=.71;z=state.z;clearPosition();sofaView=item.id==='console'
     }
+    if(item.id==='coffee'||item.host==='coffee'){x=state.x-1.29;z=state.z;clearPosition()}
     if(item.id==='print'||item.host==='sofa'||item.id==='floorLamp'||item.id==='rug'){
       x=-1.32;z=Math.min(1.19,state.z);clearPosition()
     }
@@ -180,12 +183,13 @@ function boot(){
  $('#reset').onclick=()=>go(0)
  $$('[data-view]').forEach(b=>b.onclick=()=>{$('#places').close();go(+b.dataset.view)})
  $$('[data-direct]').forEach(b=>b.onclick=()=>go(+b.dataset.direct))
+ $('#sofaFront').onclick=()=>{$('#places').close();sofaFront()}
  $('#showPlaces').onclick=()=>modal('#places')
  function modal(id){
    stop();$(id).showModal()
  }
  $('#showLayout').onclick=layout.open
- $('#showGallery').onclick=()=>{stop();openGallery(spot)}
+ $('#showGallery').onclick=()=>{stop();openGallery(spot,sofaView&&spot===0)}
  $('#showHelp').onclick=()=>modal('#help')
  for(const d of $$('dialog')){
   d.querySelector('[data-close]').onclick=()=>d.close()
@@ -338,9 +342,11 @@ function boot(){
    rooms3d['开放厨房'].visible=!above
    rooms3d['入户玄关'].visible=!above
    rooms3d['洗衣阳台'].visible=!above
-   for(const {piece,light,h,power} of lamps){
-     light.intensity=piece.visible&&!above?power:0
-     light.position.copy(piece.position);light.position.y+=h
+   for(const {id,piece,light,h,power} of lamps){
+     const modern=piece.children[1]?.visible
+     light.intensity=piece.visible&&!above&&(id!=='fern'||modern)?power:0
+     if(id==='floorLamp'&&modern)light.position.set(-.2,1.435,-.43).applyQuaternion(piece.quaternion).add(piece.position)
+     else light.position.set(0,h,0).add(piece.position)
    }
    renderer.render(scene,camera);dirty=false
  }

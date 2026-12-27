@@ -41,7 +41,8 @@ world.node_tree.nodes.get('Background').inputs[1].default_value=.36
 names={'quilt':'ticking.jpg','oak':'wood_floor_diff_2k.jpg','oakR':'wood_floor_rough_1k.jpg','oakN':'wood_floor_nor_gl_2k.jpg','veneer':'veneer.jpg','veneerN':'smoked_walnut_veneer_nor_gl_1k.jpg','hide':'brown_leather_nor_gl_1k.jpg','skyline':'sky.jpg','street':'road.jpg'}
 outside=('skyline','avenue','hills','facade','district','foliage','street')
 names.update({k:k+'.jpg' for k in outside[1:-1]})
-patterns=('cordWeave','cordWrap','thread','travertine','cane','pinePrint','stoneware','leafVeins','linenFold','washi','woolKilim','mossVelvet','tickingStripe','oatThrow')
+names['tide']='tide.jpg'
+patterns=('breccia','murano','madderWool','studies','cordWeave','cordWrap','thread','travertine','cane','pinePrint','stoneware','leafVeins','linenFold','washi','woolKilim','mossVelvet','tickingStripe','oatThrow')
 def image(k):
     path=base/(k+'.png') if k in patterns else root/'src/maps'/names[k]
     im=bpy.data.images.load(str(path),check_existing=True)
@@ -114,6 +115,7 @@ def material(r,role):
         q=mix(a.outputs[0],b.outputs[0],.22)
         link(q,output.inputs[0]);return mat
     shader=node('BsdfPrincipled',0,300);s=shader.inputs
+    if t=='tide':link(texture('tide'),s['Base Color'])
     def normal(k,strength):
         n=node('NormalMap',-330,-270);link(texture(k,-260),n.inputs['Color'])
         n.inputs['Strength'].default_value=strength
@@ -123,7 +125,7 @@ def material(r,role):
         f=node('MixRGB',-490,300);f.blend_type='MULTIPLY';f.inputs[0].default_value=1
         link(grain,f.inputs[1]);f.inputs[2].default_value=(*col,1)
         link(f.outputs[0],s['Base Color'])
-        if t not in ('travertine','pinePrint'):
+        if t not in ('travertine','pinePrint','breccia','murano','studies'):
             b=node('Bump',-365,0);b.inputs['Strength'].default_value=.38
             b.inputs['Distance'].default_value=.0005 if t=='thread' else .0022
             link(grain,b.inputs['Height']);link(b.outputs[0],s['Normal'])
@@ -206,7 +208,7 @@ def material(r,role):
     else:q=shader.outputs[0]
     link(q,output.inputs[0]);return mat
 def region(r,mid):
-    if r['kind']==6:return '松影 · '+r['piece']
+    if r['kind']==6:return '潮汐 · '+r['piece']
     if r['kind']==1:return '活动家具 · 皮沙发'
     if r['kind'] in (2,4,5):return '活动家具 · '+r.get('piece','窗边')
     if mid[1]>2.84 and mid[2]<1.08:return '二层 · 主卧'
@@ -224,7 +226,7 @@ door_parts=[]
 with (base/'blender.bin').open('rb') as f:
  for i,r in enumerate(json.loads((base/'model.json').read_text())):
     nn=r['count'];nf=r['tris'];verts=np.fromfile(f,np.float32,nn*8).reshape((-1,8));idx=np.fromfile(f,np.uint32,nf*3)
-    if r['kind']==3 or nn==0 or nf==0:continue
+    if r['kind'] in (3,7) or nn==0 or nf==0:continue
     isbg=r['tex'] in outside
     if r.get('light') and nn==4 and not isbg:continue
     if r['name'].startswith('圆茶几'):continue
@@ -261,7 +263,7 @@ with (base/'blender.bin').open('rb') as f:
     mesh.polygons.foreach_set('use_smooth',np.ones(nf,np.bool_))
     mesh.normals_split_custom_set_from_vertices(normals)
     ob=bpy.data.objects.new(name,mesh);ob.location=center
-    if args.tall_cart and r.get('piece')=='边柜蕨植':ob.location.z+=.297
+    if args.tall_cart and r.get('piece')=='琥珀蘑菇灯':ob.location.z+=.281
     if r['name']=='主卧房门':
         place(ob,'二层 · 卧室门扇')
         ob.hide_render=ob.hide_viewport=True;door_parts.append(ob)
@@ -281,6 +283,7 @@ def area(name,pos,target,width,height,power,col=(.814,.918,1)):
     lamp.energy=power;lamp.color=col
     o=bpy.data.objects.new(name,lamp);place(o,'照明');orient(o,pos,target);o.visible_glossy=name=='南窗';lamp.specular_factor=.82 if name=='南窗' else 0
 warm=(1,.802,.635)
+area('画灯',(1.776,1.86,-.436),(2.008,1.29,-.436),.6,.066,1.65,(1,.75,.51))
 area('南窗',(-.04,1.39,-3.977),(-.04,1.13,-1),2.76,2.12,313)
 area('洗衣区',(-3.67,1.32,-4.08),(-3.67,1.14,-2),2.95,2.15,226)
 area('灶台窗',(1.635,1.63,8.14),(1.635,1.12,5),.98,1.30,138)
@@ -302,11 +305,13 @@ area('主卫采光',(-6.12,4.504,2.643),(-4.68,4.43,2.643),.43,.973,38)
 area('梯厅筒灯反射',(-4.16,5.26,.42),(-4.16,4.23,.43),.76,.5,10,warm)
 area('书桌窄窗',(-6.05,1.58,5.20),(-5.15,1.47,5.20),.44,1.22,14)
 positions={
- 'living':((-.34,1.45,2.19),(0,1.18,-2.3),19.1),
+ 'living':((-1.306,1.38,2.044),(.777,.978,-.563),20.3),
  'kitchen':((-.84,1.414,.42),(.235,.748,3.643),21.6),
  'table':((-.71,1.255,-1.40),(.39,.74,-3.08),21.6),
  'sink':((1.193,1.49,5.325),(2.047,1.022,7.514),18.8),
- 'sofa':((-1.49,1.185,.103),(1.32,.861,-.162),20.4),
+ 'sofa':((-1.745,1.17,.055),(1.28,.750,-.17),22.6),
+ 'cabinet':((-.27,.857,-1.24),(1.27,.503,-1.603),29.4),
+ 'side':((-.73,1.042,.258),(1.265,.878,1.039),25.5),
  'media':((.848,1.201,.50),(-1.29,.84,-.456),18.3),
  'wc':((-4.45,1.54,2.482),(-5.77,1.358,3.19),15.4),
  'under':((-2.818,1.365,1.203),(-2.984,1.09,2.765),16.8),

@@ -1,4 +1,4 @@
-import {decor} from './decor.js'
+import {decor,variants} from './decor.js'
 import {district} from './district.js'
 import * as T from 'three'
 import {Reflector} from 'three/addons/objects/Reflector.js'
@@ -224,7 +224,14 @@ export function room(scene){
   // use their axis-aligned dimensions at the original placement.
   const pivot=item.seat?g:o
   pivot.rotation.y=item.angle*PI/180
-  o.traverse(ch=>{if(ch.isMesh)ch.castShadow=ch.receiveShadow=true})
+  const option=variants[item.id]
+  if(option){
+   const replacement=option.make()
+   replacement.rotation.y=(option.angle??item.angle)*PI/180
+   o.visible=false;o.userData.original=true
+   g.add(replacement)
+  }
+  g.traverse(ch=>{if(ch.isMesh)ch.castShadow=ch.receiveShadow=true})
   const {shadow}=kit(g)
   if(item.contact)shadow(0,0,item.contact,item.id==='books'?.46:item.contact,.63,.0015)
   if(!item.locked&&!item.rug){
@@ -232,6 +239,7 @@ export function room(scene){
    shadow(0,0,item.w*1.23,item.d*1.18,item.seat?.24:.39)
   }
   if(item.alternate)for(const xx of [-.17,.17])for(const zz of [-.122,.122])shadow(xx,zz,.075,.072,.55)
+  if(item.id==="coffee")for(const sign of [-1,1])shadow(sign*.034,sign*.295,.37,.385,.75,.012)
   if(item.id==="tray")shadow(0,0,.255,.255,.83)
   if(item.id==="sofa"){for(const xx of [-.365,.36]) for(const zz of [-1.29,0,1.29]){shadow(xx,zz,.38,.46,.49,.012)}}
   flat.add(g)
@@ -245,7 +253,7 @@ export function room(scene){
    const piece=g.userData.piece
    if(!piece)return
    const {id,w,d,view}=piece,{x,z}=g.position
-   list[id]={...piece,g,x,z,angle0:g.rotation.y,up:view===8,bounds:[x-w/2,x+w/2,z-d/2,z+d/2]}
+   list[id]={...piece,variant:variants[id],g,x,z,angle0:g.rotation.y,up:view===8,bounds:[x-w/2,x+w/2,z-d/2,z+d/2]}
  })
  district(flat)
  return {flat,upper,stairs,staticRects:[...walls,...corners,[-2.04,-1.903,-2,1.08]],list}

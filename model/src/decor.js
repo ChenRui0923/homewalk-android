@@ -3,10 +3,37 @@ import {createTree,createFern,createBranches} from './botany.js'
 import {createOlive,createStripe,createThrow,createRug} from './textiles.js'
 import {createFloorLamp,createLantern,createBooks,createCup} from './objects.js'
 
-// Default world placements in metres. Only the two upright floor pieces
-// occupy walking space. Soft goods and objects supported by furniture use
+import {createCabinet,createSideTable,createMushroom} from './atelier.js'
+import {createArc} from './arc.js'
+import {createCarpet} from './carpet.js'
+import {gallery,coffee,citrus,folio} from './gallery.js'
+
+// Interchangeable designs share a placement, including the user’s saved edits.
+export const variants={
+ cart2:{name:'胡桃卷门柜',make:createCabinet,size:'30 × 40 × 57.5 cm'},
+ tray:{name:'酒红石边几',make:createSideTable,size:'直径 40 × 高 50 cm'},
+ rug:{name:'靛蓝花毯',make:createCarpet,size:'200 × 290 cm'},
+ print:{name:'潮汐画组',make:gallery,size:'约 172 × 86 cm'},
+ floorLamp:{name:'弧臂落地灯',make:createArc,size:'罩径 44 · 高 179 cm',angle:-90},
+ fern:{name:'琥珀蘑菇灯',make:createMushroom,size:'直径 27 × 高 32 cm'}
+}
+function indigo(){
+ const g=createOlive()
+ g.traverse(o=>{
+  if(!o.isMesh)return
+  o.material=o.material.clone()
+  o.material.color.setHex(o.name==='滚边'?0xb17d4e:0x29595a)
+ })
+ return g
+}
+
+// Default world placements in metres. Objects supported by furniture use
 // the same anchor in both A/B layouts, even during an uncommitted drag.
 export const decor=[
+ {id:'coffee',name:'溪石矮几',make:coffee,x:.225,z:-.18,w:.63,d:1.11,angle:-90,size:'约 109 × 61 × 35 cm',tide:true},
+ {id:'folio',name:'艺书与铜结',make:folio,x:.21,z:-.41,y:.35,w:.215,d:.29,angle:-89,host:'coffee',contact:.275,size:'约 28 × 21 × 16 cm',tide:true},
+ {id:'citrus',name:'青釉柑橘碗',make:citrus,x:.246,z:.048,y:.35,w:.26,d:.26,angle:-90,host:'coffee',contact:.17,size:'约 26 × 26 × 20 cm',tide:true},
+ {id:'indigo',name:'深青靠枕',make:indigo,x:1.46,y:.455,z:.749,angle:-103,w:.25,d:.46,host:'sofa',size:'46 × 46 cm',tide:true},
  {id:'rug',name:'燕麦羊毛毯',make:createRug,x:.155,z:-.18,w:2,d:2.9,rug:true},
  {id:'print',name:'松影版画',make:createPrint,x:2.013,y:1.464,z:-.18,angle:-90,w:.045,d:1.64,size:'164 × 77.6 cm',wall:true,aim:1.46},
  {id:'tree',name:'陶盆榕树',make:createTree,x:-1.268,z:-1.647,w:.46,d:.46,round:true,size:'盆径 32 · 高 173 cm',aim:.88},
@@ -14,8 +41,8 @@ export const decor=[
  {id:'olive',name:'苔绿靠枕',make:createOlive,x:1.495,y:.434,z:-1.028,angle:-80,w:.25,d:.46,host:'sofa',size:'46 × 46 cm'},
  {id:'stripe',name:'条纹腰枕',make:createStripe,x:1.319,y:.437,z:-.722,angle:-85,w:.18,d:.48,host:'sofa',size:'48 × 30 cm'},
  {id:'throw',name:'流苏搭毯',make:createThrow,x:1.475,y:0,z:.58,angle:-90,w:.66,d:.585,size:'约 58 × 86 cm',host:'sofa'},
- {id:'fern',name:'边柜蕨植',make:createFern,x:1.268,y:.559,z:-1.89,angle:-90,w:.146,d:.146,host:'cart2',size:'盆径 15 · 高 35 cm',contact:.18},
- {id:'cup',name:'陶杯与托碟',make:createCup,x:1.19,y:.488,z:1.585,angle:-52,w:.138,d:.138,size:'直径 14 × 高 7 cm',host:'tray',contact:.21},
+ {id:'fern',name:'边柜蕨植',make:createFern,x:1.268,y:.575,z:-1.89,angle:-90,w:.146,d:.146,host:'cart2',size:'盆径 15 · 高 35 cm',contact:.18},
+ {id:'cup',name:'陶杯与托碟',make:createCup,x:1.19,y:.5,z:1.585,angle:-52,w:.138,d:.138,size:'直径 14 × 高 7 cm',host:'tray',contact:.21},
  {id:'lantern',name:'和纸台灯',make:createLantern,x:-1.761,y:.2445,z:.758,w:.26,d:.26,size:'直径 26 × 高 36 cm',host:'console',contact:.37},
  {id:'books',name:'画册与陶塑',make:createBooks,x:-1.769,y:.2445,z:-1.177,angle:84,w:.18,d:.31,size:'31 × 18 × 22 cm',host:'console',contact:.29},
  {id:'branches',name:'陶瓶疏枝',make:createBranches,x:.066,y:.75,z:3.16,angle:132,w:.14,d:.14,host:'dining',view:3,size:'瓶径 14 · 高 51 cm',contact:.19}
@@ -33,8 +60,25 @@ export function placement(item,list,plan){
  return {
   ...state,visible:host.visible&&state.visible,angle:host.angle,
   x:host.x+c*dx+s*dz,z:host.z-s*dx+c*dz,
-  y:item.y+(id==='cart3'?.297:0)
+  y:id==='cart3'?.856:id==='cart2'?(host.modern?.575:.559):id==='tray'?(host.modern?.5:.488):item.y
  }
+}
+
+// Keep the saved poses and common ornaments. In particular, the new low
+// table must not displace an existing piece in a customised room.
+export function scheme(plan,list,modern,blocked){
+ const next={...plan},skipped=[]
+ for(const o of Object.values(list)){
+  if(o.variant)next[o.id]={...plan[o.id],modern}
+  if(!o.tide)continue
+  const s={...plan[o.id],visible:modern}
+  if(blocked(o,s,next)){
+   skipped.push(o.name)
+   s.visible=false
+  }
+  next[o.id]=s
+ }
+ return {next,skipped}
 }
 
 // Check furniture before adding decor. An upgrade may introduce a floor

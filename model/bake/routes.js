@@ -1,4 +1,4 @@
-import {placement,withFloorPieces,decor} from '../src/decor.js'
+import {placement,withFloorPieces,decor,scheme} from '../src/decor.js'
 import {upgradeLounge,swapCart} from '../src/lounge-layout.js'
 import {seats,arrange,tuck} from '../src/dining-layout.js'
 import {initial,collision,footprint} from '../src/placement.js'
@@ -24,7 +24,7 @@ for(const item of Object.values(list)){
 assert.equal(collision(list['stool-a'],{...plan['stool-a'],x:.49},list,plan,staticRects,upper),'')
 assert(collision(list.dining,{...plan.dining,x:1.8},list,plan,staticRects,upper))
 assert(collision(list['bar-a'],plan['bar-b'],list,plan,staticRects,upper))
-assert.equal(Object.keys(plan).length,36)
+assert.equal(Object.keys(plan).length,40)
 const check=(o,s,p)=>collision(o,s,list,p,staticRects,upper)
 assert(plan.cart2.visible&&!plan.cart3.visible&&plan.tray.visible)
 assert(check(list.cart3,{...plan.cart3,visible:true},plan))
@@ -46,7 +46,7 @@ custom.sofa.x-=.22
 withFloorPieces(custom,list,check,()=>upgradeLounge(custom,{sofa:custom.sofa},list,check))
 assert(Math.abs(custom.cart2.z-plan.cart2.z-.11)<1e-6)
 assert(Math.abs(custom.tray.x-plan.tray.x+.22)<1e-6)
-assert.equal(decor.length,12)
+assert.equal(decor.length,16)
 assert(!custom.floorLamp.visible&&custom.sofa.visible&&custom.tray.visible)
 assert(Math.abs(placement(list.fern,list,high).y-.856)<1e-6)
 assert(!placement(list.fern,list,{...high,cart3:{...high.cart3,visible:false}}).visible)
@@ -54,7 +54,22 @@ assert(!placement(list.olive,list,{...plan,sofa:{...plan.sofa,visible:false}}).v
 const spun=placement(list.branches,list,{...plan,dining:{...plan.dining,x:.18,angle:90}})
 assert(Math.abs(spun.x-.24)<1e-6&&Math.abs(spun.z-3.034)<1e-6&&spun.angle===90)
 assert(!check(list.rug,plan.rug,plan))
-assert(!check(list.trial,{...plan.trial,visible:true},plan))
+const pine=scheme(plan,list,false,check).next
+assert(check(list.trial,{...plan.trial,visible:true},plan))
+assert(!check(list.trial,{...plan.trial,visible:true},pine))
+assert.deepEqual(pine,Object.fromEntries(Object.entries(list).map(([id,item])=>[id,initial(item,false)])))
+assert.deepEqual(scheme(pine,list,true,check).next,plan)
+assert.equal(placement(list.fern,list,pine).y,.559)
+assert.equal(placement(list.cup,list,pine).y,.488)
+assert.equal(placement(list.fern,list,plan).y,.575)
+assert.equal(placement(list.cup,list,plan).y,.500)
+const occupied=scheme({...pine,trial:{...plan.trial,visible:true}},list,true,check)
+assert(occupied.next.trial.visible&&!occupied.next.coffee.visible&&occupied.skipped.length===1)
+for(const id of ['citrus','folio']){
+ assert(!placement(list[id],list,occupied.next).visible)
+ const spin=placement(list[id],list,{...plan,coffee:{...plan.coffee,angle:90,x:.17,z:.26}})
+ assert(Math.abs(spin.x-(.17+list[id].z-list.coffee.z))<1e-6&&spin.angle===90)
+}
 assert.deepEqual(seats.map(o=>o.cord),[true,false,true,false])
 assert.equal(Object.values(list).filter(o=>o.seat).length,4)
 assert.equal(Object.keys(plan).filter(id=>id.startsWith('bar-')).length,2)
