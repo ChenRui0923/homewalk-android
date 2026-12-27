@@ -8,7 +8,9 @@ import {buildStairs} from './stairs.js'
 import {buildBedrooms} from './bedrooms.js'
 import {buildKitchen,kitchenBay} from './kitchen.js'
 import {buildLaundry} from './laundry.js'
-import {createDiningTable,createBarChair} from './seating.js'
+import {createDiningTable,createCordChair,createWoodChair} from './dining.js'
+import {seats} from './dining-layout.js'
+import {createBarChair} from './bar.js'
 import {createSofa} from './sofa.js'
 import {createChair,createTable,createStool} from './alcove.js'
 
@@ -174,12 +176,13 @@ function storage(g,m){
 export const furniture=[
  {id:'sofa',view:0,name:'油蜡皮沙发',make:createSofa,x:1.498,z:-.405,angle:-90,w:.963,d:2.835},
  {id:'table',view:1,name:'胡桃木茶桌',make:createTable,x:.217,z:-2.926,angle:90,w:.80,d:1.20},
- {id:'chair',view:1,name:'实木休闲椅',make:createChair,x:1.079,z:-3.074,angle:-86,w:.72,d:.65},
+ {id:'chair',view:1,name:'苔绿扶手茶椅',size:'约 65 × 72 × 85 cm',make:createChair,x:1.079,z:-3.074,angle:-86,w:.72,d:.65},
  {id:'stool-a',view:1,name:'窗旁方凳',make:createStool,x:.201,z:-3.197,angle:0,w:.32,d:.32},
  {id:'stool-b',view:1,name:'桌侧方凳',make:createStool,x:-.427,z:-3.163,angle:0,w:.32,d:.32},
- {id:'dining',view:3,name:'岩板圆餐桌',make:createDiningTable,x:0,z:3.10,angle:0,w:1.20,d:1.20,round:true},
- {id:'bar-a',view:3,name:'岛台吧椅 · 外侧',make:createBarChair,x:-.108,z:5.399,angle:90,w:.45,d:.44},
- {id:'bar-b',view:3,name:'岛台吧椅 · 里侧',make:createBarChair,x:-.108,z:6.202,angle:90,w:.45,d:.44}
+ {id:'dining',view:3,name:'岩板圆餐桌',make:createDiningTable,x:0,z:3.10,angle:0,w:1.20,d:1.20,round:true,size:'直径 120 × 高 75 cm'},
+ ...seats.map(seat=>({...seat,make:seat.cord?createCordChair:createWoodChair})),
+ {id:'bar-a',view:3,name:'岛台吧椅 · 外侧',size:'约 44 × 45 × 71 cm',make:createBarChair,x:-.108,z:5.399,angle:90,w:.45,d:.44},
+ {id:'bar-b',view:3,name:'岛台吧椅 · 里侧',size:'约 44 × 45 × 71 cm',make:createBarChair,x:-.108,z:6.202,angle:90,w:.45,d:.44}
 ]
 function tryTable(g,m){
  const {cyl,shadow}=kit(g)
@@ -209,11 +212,15 @@ export function room(scene){
  const list={}
  for(const item of furniture){
   const g=new T.Group(),o=item.make()
-  g.name=item.name;g.add(o);g.position.set(item.x,0,item.z);o.rotation.y=item.angle*PI/180
+  g.name=item.name;g.add(o);g.position.set(item.x,0,item.z)
+  // The four chairs store dimensions in seat coordinates. Existing pieces
+  // use their axis-aligned dimensions at the original placement.
+  const pivot=item.seat?g:o
+  pivot.rotation.y=item.angle*PI/180
   o.traverse(ch=>{if(ch.isMesh)ch.castShadow=ch.receiveShadow=true})
   const {shadow}=kit(g)
-  shadow(0,0,item.w*1.59,item.d*1.37,.43)
-  shadow(0,0,item.w*1.23,item.d*1.18,.39)
+  shadow(0,0,item.w*1.59,item.d*1.37,item.seat?.25:.43)
+  shadow(0,0,item.w*1.23,item.d*1.18,item.seat?.24:.39)
   if(item.id==="sofa"){for(const xx of [-.365,.36]) for(const zz of [-1.29,0,1.29]){shadow(xx,zz,.38,.46,.49)}}
   flat.add(g)
   const {make,...spec}=item

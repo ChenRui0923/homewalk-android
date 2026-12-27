@@ -1,9 +1,9 @@
 // Horizontal footprint in world metres. Positive yaw takes +Z towards +X.
 export function footprint(item,state){
- const {w,d,round}=item,{x,z,angle}=state,a=angle*Math.PI/180,c=Math.cos(a),s=Math.sin(a)
+ const {w,d,round}=item,{x,z,angle}=state,a=angle*Math.PI/180+(item.seat?item.angle0:0),c=Math.cos(a),s=Math.sin(a)
  const dx=round?w/2:(Math.abs(c)*w+Math.abs(s)*d)/2
  const dz=round?d/2:(Math.abs(c)*d+Math.abs(s)*w)/2
- const shape={x,z,c,s,w:w/2,d:d/2,round}
+ const shape={x,z,c,s,w:w/2,d:d/2,round,yaw:a}
  shape.bounds=[x-dx,x+dx,z-dz,z+dz]
  return shape
 }
@@ -34,6 +34,12 @@ function nested(table,seat){
  const depth=Math.sqrt(Math.max(0,1-wide*wide))
  return Math.abs(x)+wide*seat.w+depth*seat.d<.327||Math.abs(z)+wide*seat.d+depth*seat.w<.523
 }
+// The seat and the front legs may tuck below the top. Keep the entire
+// chair outside the splayed feet and the curved back clear of the rim.
+function underRim(table,chair){
+ const back={...chair,x:chair.x-chair.s*(chair.d-.055),z:chair.z-chair.c*(chair.d-.055),d:.055}
+ return !touches(chair,table.x,table.z,.45)&&!touches(back,table.x,table.z,table.w+.01)
+}
 export function initial(o){
  return {x:o.x,z:o.z,angle:0,visible:!o.hidden,color:0}
 }
@@ -62,6 +68,8 @@ export function collision(item,next,list,plan,lower,upper){
   if(!overlaps(a,shape))continue
   if(item.id==='table'&&other.id.startsWith('stool')&&nested(a,shape))continue
   if(other.id==='table'&&item.id.startsWith('stool')&&nested(shape,a))continue
+  if(item.id==='dining'&&other.seat&&underRim(a,shape))continue
+  if(other.id==='dining'&&item.seat&&underRim(shape,a))continue
   return '与'+other.name+'重叠'
  }
  return ''

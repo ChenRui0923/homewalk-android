@@ -207,3 +207,28 @@ nav.glass button{padding:0 clamp(11px,1.33vw,24px);font-size:14px}
  #layout [data-color]{width:22px;height:22px}
  #orientation{display:none}
 }
+
+/* In-place selection keeps the lens unchanged and leaves the floor accessible. */
+#view{-webkit-touch-callout:none;-webkit-user-select:none}
+#hold{position:fixed;pointer-events:none;width:44px;height:44px;border:2px solid white;border-radius:50%;box-shadow:0 0 6px #32241766,inset 0 0 4px #32241766;transform:translate(-50%,-50%);animation:hold .42s ease-in both}
+@keyframes hold{0%,32%{opacity:0;scale:1.3}55%,100%{opacity:1;scale:1}}
+#quickName,#quickUndo,#layout .quickTurn,#layout [hidden],#layout.quick :is(.plans,h2,.chooser,.positioner,.details,.tools,#empty){display:none}
+#layout #quick{padding:0 10px;width:auto;font-size:13px;background:#eeeae1}
+#layout #linkSeats{padding:4px 8px;font-size:12px;border-radius:14px;background:#eeeae1;box-shadow:none}
+#layout #linkSeats[aria-pressed=true]{color:white;background:#475c4c}
+#layout #linkSeats[aria-pressed=true]::before{content:'✓';margin-right:-5px}
+#layout.quick{top:auto;bottom:calc(14px + env(safe-area-inset-bottom));width:min(360px,94vw);right:50%;transform:translateX(50%);padding:10px 15px 8px}
+#layout.quick #quickName{display:block;font-size:15px;flex:1}
+#layout.quick .row{gap:8px}
+#layout.quick .quickTurn{display:inline-flex;width:34px;height:34px;background:#eeeae1;flex-shrink:0}
+#layout.quick #quickName{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+#tip{display:none}
+@media(max-width:760px) and (min-height:531px){
+ #tip:not([hidden]){display:block;border-radius:24px;background:#282119aa;padding:7px 12px;font-size:13px;pointer-events:none;animation:intro 4.4s both;transform:translate(14px,-12px)}
+}
+@keyframes intro{0%,100%{opacity:0}10%,82%{opacity:1}}
+#layout.quick .layoutFoot{margin-top:7px;min-height:37px}
+#layout.quick #quickUndo{display:inline-flex;padding:6px;font-size:14px;color:#405f4c}
+#layoutStatus{flex:1}
+#layout.blocked #layoutStatus{color:#a53016}
+@media(max-width:380px){#layout .plans button{padding:0 7px}#layout h2{font-size:16px}}

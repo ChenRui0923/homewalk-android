@@ -15,7 +15,17 @@ export function checkFit(root,list,valid) {
   near(dining.x,1.2);near(dining.z,1.2);near(dining.y,.75)
   for(const id of ['bar-a','bar-b']){
     const size=dims(list[id].g.children[0])
-    assert(Math.abs(size.y-.90)<.002 && Math.abs(size.x-.45)<.002 && Math.abs(size.z-.44)<.002)
+    assert(Math.abs(size.y-.71)<.002 && Math.abs(size.x-.45)<.002 && Math.abs(size.z-.44)<.002)
+  }
+  for(const item of Object.values(list).filter(o=>o.seat)){
+    const chair=dims(item.g.children[0].clone())
+    near(chair.x,item.w);near(chair.z,item.d);near(chair.y,item.cord?.785:.790)
+  }
+  for(const [id,w,d,h] of [['chair',.65,.72,.85],['office',.63,.64,.966]]){
+    const seat=list[id].g.children[0].clone()
+    seat.rotation.set(0,0,0)
+    const size=dims(seat)
+    assert(Math.abs(size.x-w)<.002&&Math.abs(size.z-d)<.002&&Math.abs(size.y-h)<.002,id)
   }
   const beds=[]
   root.traverse(o=>{if(o.name==='床垫')beds.push(new T.Box3().setFromObject(o,true))})
@@ -42,5 +52,5 @@ export function checkFit(root,list,valid) {
   }
   near(counter(1.3,7.41),.901)
   near(counter(2.30,5.50),.811)
-  console.log('Balcony table, mattresses, window passages and split-level countertop verified')
+  console.log('Dining and balcony furniture, office chair, mattresses, window passages and split-level countertop verified')
 }

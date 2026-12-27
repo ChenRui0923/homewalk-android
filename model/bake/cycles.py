@@ -40,10 +40,11 @@ world.node_tree.nodes.get('Background').inputs[1].default_value=.36
 names={'quilt':'ticking.jpg','oak':'wood_floor_diff_2k.jpg','oakR':'wood_floor_rough_1k.jpg','oakN':'wood_floor_nor_gl_2k.jpg','veneer':'veneer.jpg','veneerN':'smoked_walnut_veneer_nor_gl_1k.jpg','hide':'brown_leather_nor_gl_1k.jpg','skyline':'sky.jpg','street':'road.jpg'}
 outside=('skyline','avenue','hills','facade','district','foliage','street')
 names.update({k:k+'.jpg' for k in outside[1:-1]})
+patterns=('cordWeave','cordWrap','thread','travertine')
 def image(k):
-    path=root/'src/maps'/names[k]
+    path=base/(k+'.png') if k in patterns else root/'src/maps'/names[k]
     im=bpy.data.images.load(str(path),check_existing=True)
-    if k.endswith(('N','R')) or k=='hide':im.colorspace_settings.name='Non-Color'
+    if k.endswith(('N','R')) or k=='hide' or k in patterns:im.colorspace_settings.name='Non-Color'
     return im
 def v(x,y,z):return Vector((x,-z,y))
 def place(obj,key):
@@ -116,6 +117,18 @@ def material(r,role):
         n=node('NormalMap',-330,-270);link(texture(k,-260),n.inputs['Color'])
         n.inputs['Strength'].default_value=strength
         link(n.outputs[0],s['Normal'])
+    if t in patterns:
+        grain=texture(t)
+        f=node('MixRGB',-490,300);f.blend_type='MULTIPLY';f.inputs[0].default_value=1
+        link(grain,f.inputs[1]);f.inputs[2].default_value=(*col,1)
+        link(f.outputs[0],s['Base Color'])
+        if t!='travertine':
+            b=node('Bump',-365,0);b.inputs['Strength'].default_value=.38
+            b.inputs['Distance'].default_value=.0005 if t=='thread' else .0022
+            link(grain,b.inputs['Height']);link(b.outputs[0],s['Normal'])
+    if role=='橄榄绿油蜡皮':
+        normal('hide',.18)
+        s['Coat Weight'].default_value=.29;s['Coat Roughness'].default_value=.16
     if role=='深灰床垫':
         weave=texture('quilt')
         link(weave,s['Base Color'])
@@ -187,7 +200,7 @@ def material(r,role):
     link(q,output.inputs[0]);return mat
 def region(r,mid):
     if r['kind']==1:return '活动家具 · 皮沙发'
-    if r['kind']==2:return '活动家具 · 窗边'
+    if r['kind']==2:return '活动家具 · '+r.get('piece','窗边')
     if mid[1]>2.84 and mid[2]<1.08:return '二层 · 主卧'
     if mid[0]<-2.2 and mid[2]>4.04:return '一层 · 北卧'
     if mid[0]<-2.2 and mid[2]<-2.3:return '一层 · 洗衣阳台'
@@ -218,6 +231,7 @@ with (base/'blender.bin').open('rb') as f:
         elif r['opacity']==.44:role='烟色玻璃'
         else:role='玻璃'
     elif r.get('light'):role='灯带'
+    elif r.get('finish')=='橄榄绿油蜡皮':role=r['finish']
     elif r['name'] in ('翻卷扶手','绗缝座垫','绗缝靠背'):role='皮革'
     elif abs(r['color'][0]-1)<.01 and r['rough']==.2 and r['metal']==.05:role='灯芯'
     elif r['rough']==.91 and abs(r['color'][0]-.29177)<.0001:role='深灰床垫'
@@ -276,8 +290,8 @@ area('梯厅筒灯反射',(-4.16,5.26,.42),(-4.16,4.23,.43),.76,.5,10,warm)
 area('书桌窄窗',(-6.05,1.58,5.20),(-5.15,1.47,5.20),.44,1.22,14)
 positions={
  'living':((-.34,1.45,2.19),(0,1.18,-2.3),19.1),
- 'kitchen':((-1.02,1.445,1.32),(.37,.981,5.22),21.8),
- 'table':((-1.082,1.30,-1.925),(.36,.637,-3.026),18.7),
+ 'kitchen':((-.84,1.414,.42),(.235,.748,3.643),21.6),
+ 'table':((-1.06,1.258,-1.46),(.49,.677,-3.17),22.6),
  'sink':((1.193,1.49,5.325),(2.047,1.022,7.514),18.8),
  'sofa':((-1.37,1.34,1.07),(1.44,.682,-.40),24.0),
  'wc':((-4.45,1.54,2.482),(-5.77,1.358,3.19),15.4),
@@ -290,7 +304,7 @@ positions={
  'view':((-.76,1.46,-3.53),(.19,1.18,1.05),18.8),
  'bed1':((-3.06,1.41,.77),(-4.30,1.08,-1.94),15.4),
  'bed2':((-2.67,1.409,4.855),(-4.45,1.038,6.568),16.8),
- 'desk':((-3.208,1.399,7.15),(-5.185,1.131,5.235),15.4),
+ 'desk':((-3.208,1.31,7.15),(-5.185,.926,5.235),20.3),
  'landing':((-3.43,4.43,-.98),(-4.79,4.21,.875),18.4),
  'reverse':((-5.04,4.32,.548),(-3.28,3.954,.473),19.5),
  'door':((-3.32,4.37,.53),(-5.45,3.42,.29),20.4),

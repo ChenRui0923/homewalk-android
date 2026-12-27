@@ -17,8 +17,9 @@
 <symbol id="close" viewBox="0 0 24 24"><path d="M5 5l14 14M19 5 5 19"/></symbol>
 <symbol id="arrow" viewBox="0 0 24 24"><path d="M6 15l6-6 6 6"/></symbol>
 </defs></svg>
-<canvas id="view" tabindex="0" aria-label="三维室内漫游，拖动画面环视，方向键行走"></canvas>
+<canvas id="view" tabindex="0" aria-label="三维室内漫游，拖动画面环视，方向键行走，长按家具可移动"></canvas>
 <div class="shade"></div>
+<div id="hold" hidden aria-hidden="true"></div>
 <header>
  <div class="identity"><svg><use href="#mark"/></svg><div><h1>居所漫游</h1><span id="roomName">一层　·　客厅</span></div></div>
  <div class="switch glass" role="group" aria-label="人称视角">
@@ -35,7 +36,8 @@
  <svg><use href="#arrow"/></svg><svg><use href="#arrow"/></svg><svg><use href="#arrow"/></svg><svg><use href="#arrow"/></svg><span></span>
 </div>
 <div class="dock">
- <div class="instruction">拖动画面环视<span></span><b>W A S D</b> 或方向键移动</div>
+ <div id="tip" hidden>长按家具，拖动试摆</div>
+ <div class="instruction">长按家具试摆<span></span>拖动画面环视<span></span><b>W A S D</b> 或方向键移动</div>
  <nav class="glass" aria-label="快速到达">
  <button id="showPlaces"><svg><use href="#grid"/></svg>全部空间</button>
  <button data-direct="0" aria-pressed="true">客厅</button><button data-direct="3">餐厨</button><button data-direct="4">玄关</button><button data-direct="5">楼梯</button><button data-direct="8">二楼主卧</button>
@@ -65,9 +67,11 @@
  <button data-view="15">回望房门</button><button data-view="8">主卧</button><button data-view="10">主卫</button></div>
 </dialog>
 <dialog id="layout" aria-labelledby="layoutTitle">
- <div class="row"><h2 id="layoutTitle">家具试摆</h2>
+ <div class="row"><h2 id="layoutTitle">家具试摆</h2><strong id="quickName"></strong>
   <div class="plans"><button data-slot="0">方案 A</button><button data-slot="1">方案 B</button></div>
-  <button data-close>完成</button>
+  <button class="quickTurn" data-turn="15" aria-label="逆时针转 15 度"><svg><use href="#redo"/></svg></button>
+  <button class="quickTurn" data-turn="-15" aria-label="顺时针转 15 度"><svg><use href="#redo"/></svg></button>
+  <button id="quick">收起</button><button data-close>完成</button>
  </div>
  <div class="chooser">
   <select id="pieces" aria-label="选择家具"></select>
@@ -93,7 +97,7 @@
   <select id="distance" aria-label="每步距离"><option value="5">5 cm</option><option value="10" selected>10 cm</option><option value="25">25 cm</option></select>
   <button id="undo">撤销</button><button id="resetPiece">单件复位</button><button id="copyPlan">复制到 B</button><button id="restore">重置方案</button>
  </div>
- <div class="layoutFoot"><div id="layoutStatus" role="status"></div><button id="empty">隐藏本区</button></div>
+ <div class="layoutFoot"><div id="layoutStatus" role="status"></div><button id="linkSeats" hidden>桌椅联动</button><button id="quickUndo">撤销</button><button id="empty">隐藏本区</button></div>
 </dialog>
 <dialog id="help" aria-labelledby="helpTitle">
  <div class="row"><h2 id="helpTitle">漫游说明</h2><button data-close aria-label="关闭"><svg><use href="#close"/></svg></button></div>
@@ -101,9 +105,9 @@
  <p>拖动画面环视，用左下角摇杆、WASD 或方向键移动。按 Q / E 转向，按 V 切换人称，按 R 回到起点。下方地点可以直接跳转。</p>
  <p>选「窗外街景」后左右移动，可以比较近楼和远景的视差。「回望房门」展示关门状态，向前靠近时会自动开门。</p>
  <h3>家具试摆</h3>
- <p>点沙发图标，再点画面里的家具，或用清单定位。箭头沿当前视线前后左右移动。方案 A、B 独立保存在本机，复制会覆盖另一方案，可撤销。精渲图展示初始布置。</p>
+ <p>长按家具约 0.4 秒，选中后直接拖动，松手保存。试摆时可直接拖另一件家具，划空白处环视。用「精调」或沙发图标打开清单，找回隐藏的家具，按箭头微调位置。<br>圆桌默认带动附近的餐椅，点「桌椅联动」可切换。单独选椅子可拉开或靠桌归位。方案 A、B 独立保存在本机，复制会覆盖另一方案，可撤销。精渲图展示初始布置。</p>
  <h3>按实拍重建 · 尺寸待校准</h3>
- <p>阳台桌为 120 × 80 厘米。一楼两张床宽 1.8 米，二楼床宽 2 米。飘窗进深、床边过道和厨房高低台按照片估算，楼层高差暂估 2.95 米。</p>
+ <p>餐桌直径 120 厘米，高 75 厘米。绳编椅为 50 × 48 × 78.5 厘米，全木椅座宽 45 厘米，其他椅子按图片比例估算。阳台桌为 120 × 80 厘米。一楼两张床宽 1.8 米，二楼床宽 2 米。飘窗进深、床边过道和厨房高低台按照片估算，楼层高差暂估 2.95 米。</p>
  <div class="legend"><i></i><span>入户门的门面和锁具、楼梯转角尺寸还需核对。窗外的楼群和道路按视频估算位置，以三维场景呈现。楼距、层高和道路走向仍为近似值。</span></div>
 </dialog>
 <div id="loading">

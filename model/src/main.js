@@ -1,4 +1,5 @@
 import {editor} from './editor.js'
+import {touches} from './placement.js'
 import * as T from 'three'
 import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js'
 import {addLandingDoor} from './bedrooms.js'
@@ -110,8 +111,12 @@ function boot(){
  addEventListener('hashchange',restoreView)
  restoreView()
  const layout=editor({list,flat,scene,camera,staticRects,upper,heading:()=>yaw,
-  onOpen(){
-   stop();setMode(false)
+  nearPlayer(item,shape){
+   return item.up===(y>2.35)&&touches(shape,x,z,.173)
+  },
+  onOpen(direct){
+   $('#tip').hidden=true
+   if(direct){keys.clear();joyEnd()}else{stop();setMode(false)}
    return [spot,y>2.35]
   },
   sync(down,up){
@@ -119,7 +124,19 @@ function boot(){
    dirty=true
   },
   focus(item,state){
+    setMode(false)
     go(item.view)
+    if(item.seat){
+      // Look in from the aisle behind this backrest. Looking across the
+      // table would hide the selected chair behind the top and other seats.
+      const angle=item.angle0+state.angle*PI/180
+      aisle:for(const distance of [1.25,1.02,.82,.64]){
+        for(const offset of [0,.42,-.42,.78,-.78]){
+         const a=angle+offset,tx=state.x-distance*Math.sin(a),tz=state.z-distance*Math.cos(a)
+         if(Math.abs(tx)<1.81&&legal(tx,tz)){x=tx;z=tz;break aisle}
+        }
+      }
+    }
     if(item.id.startsWith('bar-')){x=-1.001;z=4.288;clearPosition()}
     if(item.id==='side-up'){x=-3.181;z=-.876;clearPosition()}
     if(item.id==='side-north'){x=-3.15;z=7.481;clearPosition()}
@@ -154,21 +171,48 @@ function boot(){
  }
  resize();addEventListener('resize',resize)
  let drag=null,joyID=null
+ const hold=$('#hold')
+ function disarm(){
+  clearTimeout(drag?.timer)
+  hold.hidden=true
+ }
+ function release(cancel){
+  disarm()
+  if(drag?.piece)layout.end(cancel)
+  drag=null
+ }
+ function acquire(){
+  if(!drag)return
+  disarm()
+  drag.piece=layout.grabAt(drag.x,drag.y)
+ }
+ canvas.oncontextmenu=e=>e.preventDefault()
+ // Cancel a pending hold on any second contact, including the joystick.
+ document.addEventListener('pointerdown',e=>{
+  if(drag&&e.pointerId!==drag.id)release(true)
+ },true)
  canvas.onpointerdown=e=>{
   if(drag||e.button!==0)return
-  canvas.setPointerCapture(e.pointerId);drag={x:e.clientX,y:e.clientY,id:e.pointerId,travel:0}
+  canvas.setPointerCapture(e.pointerId)
+  drag={x:e.clientX,y:e.clientY,id:e.pointerId}
+  if(layout.dialog.open){acquire();return}
+  if(joyID!==null||keys.size||!e.isPrimary)return
+  hold.style.left=drag.x+'px';hold.style.top=drag.y+'px';hold.hidden=false
+  drag.timer=setTimeout(acquire,420)
  }
  canvas.onpointermove=e=>{
   if(drag?.id!==e.pointerId)return
+  const dx=e.clientX-drag.x,dy=e.clientY-drag.y
+  if(!drag.moving&&Math.hypot(dx,dy)<7)return
+  disarm();drag.moving=true
+  if(drag.piece){if(layout.dialog.open)layout.move(e.clientX,e.clientY);return}
   const k=2.3/Math.max(385,Math.min(innerWidth,innerHeight))
-  yaw+=(e.clientX-drag.x)*k;pitch=clamp(pitch+(e.clientY-drag.y)*k,-1.16,.94)
-  drag.travel+=Math.hypot(e.clientX-drag.x,e.clientY-drag.y)
+  yaw+=dx*k;pitch=clamp(pitch+dy*k,-1.16,.94)
   drag.x=e.clientX;drag.y=e.clientY;dirty=true
  }
- canvas.onpointerup=e=>{
-  if(drag?.id===e.pointerId&&drag.travel<7)layout.pick(e.clientX,e.clientY)
- }
- canvas.onlostpointercapture=()=>drag=null
+ canvas.onpointerup=e=>{if(drag?.id===e.pointerId)release(!layout.dialog.open)}
+ canvas.onpointercancel=canvas.onlostpointercapture=e=>{if(drag?.id===e.pointerId)release(true)}
+ addEventListener('resize',()=>release(true))
  function joyMove(e){
    if(e.pointerId!==joyID)return
    const r=pad.getBoundingClientRect(),dx=e.clientX-r.left-r.width*.5,dy=e.clientY-r.top-r.height*.5
@@ -180,10 +224,11 @@ function boot(){
  pad.onpointermove=joyMove
  function joyEnd(){joystick.x=joystick.y=0;joyID=null;knob.style.transform=''}
  pad.onlostpointercapture=joyEnd
- function stop(){drag=null;keys.clear();joyEnd()}
+ function stop(){release(true);keys.clear();joyEnd()}
  addEventListener('blur',stop)
  document.addEventListener('visibilitychange',stop)
  addEventListener('keydown',e=>{
+  if(drag)release(true)
   if(e.code==='Escape'&&layout.dialog.open)layout.dialog.close()
   if(e.metaKey||e.ctrlKey||e.altKey||$('dialog[open]'))return
   const k=e.code
@@ -243,7 +288,7 @@ function boot(){
     camera.position.set(x,y+1.48,z);camera.rotation.set(pitch,yaw,0)
     camera.fov=portrait?85:clamp(67-(camera.aspect-1.38)*14,52,76)
    }
-   if(layout.dialog.open){
+   if(layout.dialog.open&&!layout.dialog.classList.contains("quick")){
     const box=layout.dialog.getBoundingClientRect()
     // Shift the projection so aiming a piece centres it in the unobscured area.
     const low=box.top>innerHeight*.38&&innerWidth<=760&&innerHeight>530
@@ -264,6 +309,15 @@ function boot(){
  }
  T.DefaultLoadingManager.onLoad=()=>{
    dirty=true;step(.016)
+   if(!document.body.classList.contains('ready')){
+    try{
+     if(!localStorage.getItem('homewalk-hold-tip')&&innerWidth<=760){
+      $('#tip').hidden=false
+      $('#tip').onanimationend=()=>$('#tip').hidden=true
+      localStorage.setItem('homewalk-hold-tip','1')
+     }
+    }catch{}
+   }
    document.body.classList.add('ready')
    setTimeout(()=>{$('#loading').style.display='none'},440)
  }

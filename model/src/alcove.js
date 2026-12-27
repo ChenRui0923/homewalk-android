@@ -30,6 +30,7 @@ function threadMap() {
     pixels[i+3] = 255
   }
   const t = new THREE.DataTexture(pixels,n,n)
+  t.name = "thread"
   t.wrapS = t.wrapT = THREE.RepeatWrapping
   t.generateMipmaps = true
   t.magFilter = THREE.LinearFilter
@@ -134,25 +135,25 @@ export function createStool() {
 // upright, and fillets where both uprights enter the seat rail.
 function chairSide(x) {
   const shape = new THREE.Shape()
-  shape.moveTo(-0.355, 0.003)
-  shape.lineTo(-0.226, 0.587)
-  shape.lineTo(-0.184, 0.587)
-  shape.lineTo(-0.230, 0.388)
-  shape.quadraticCurveTo(-0.240, 0.347, -0.200, 0.347)
-  shape.lineTo(0.180, 0.347)
-  shape.quadraticCurveTo(0.211, 0.347, 0.208, 0.383)
-  shape.lineTo(0.184, 0.587)
-  shape.lineTo(0.230, 0.587)
-  shape.lineTo(0.298, 0.003)
-  shape.lineTo(0.268, 0.003)
-  shape.lineTo(0.231, 0.260)
-  shape.quadraticCurveTo(0.226, 0.303, 0.184, 0.303)
+  shape.moveTo(-0.351, 0.008)
+  shape.lineTo(-0.258, 0.594)
+  shape.lineTo(-0.227, 0.594)
+  shape.lineTo(-0.262, 0.388)
+  shape.quadraticCurveTo(-0.266, 0.347, -0.227, 0.347)
+  shape.lineTo(0.235, 0.347)
+  shape.quadraticCurveTo(0.266, 0.347, 0.263, 0.383)
+  shape.lineTo(0.262, 0.594)
+  shape.lineTo(0.291, 0.594)
+  shape.lineTo(0.349, 0.008)
+  shape.lineTo(0.331, 0.008)
+  shape.lineTo(0.308, 0.260)
+  shape.quadraticCurveTo(0.299, 0.303, 0.239, 0.303)
   shape.lineTo(-0.192, 0.303)
-  shape.quadraticCurveTo(-0.255, 0.303, -0.268, 0.248)
-  shape.lineTo(-0.325, 0.003)
+  shape.quadraticCurveTo(-0.273, 0.303, -0.286, 0.248)
+  shape.lineTo(-0.333, 0.008)
   shape.closePath()
   const g = new THREE.ExtrudeGeometry(shape, {
-    depth: 0.030, bevelSize: 0.003, bevelThickness: 0.003,
+    depth: 0.016, bevelSize: 0.008, bevelThickness: 0.010,
     bevelSegments: 2, curveSegments: 5
   })
   const {position: p, uv} = g.attributes
@@ -160,7 +161,7 @@ function chairSide(x) {
     const z = p.getX(i), y = p.getY(i)
     uv.setXY(i, y+x, (z + 0.19*y + p.getZ(i)) / 0.39)
   }
-  return g.rotateY(-Math.PI/2).translate(x+0.015, 0, 0)
+  return g.rotateY(-Math.PI/2).translate(x+0.008, 0, 0)
 }
 
 // A rounded rectangular outline with straight sections sampled as well as
@@ -237,34 +238,72 @@ export function cushion(w,d,h,r,bend=()=>0) {
   return [body,welt]
 }
 
+// The quadrants share a cloth cover. Sample more densely at the two
+// draw seams, keeping the lip and piping continuous around their ends.
+function loungePad(w,d,h,back){
+  const rings=[], r=.055
+  const path=outline(w,d,r,14)
+  const {abs,exp,sign}=Math
+  const gather=(v,span)=>abs(v)>=span?v:sign(v)*span*(v/span)**2
+  const dip=v=>.006*exp(-900*v*v)+.005*exp(-24000*v*v)
+  const layers=[
+    [.82,-.5],[.94,-.47],[.99,-.32],[1,-.06],[.995,.17],
+    [.976,.32],[.93,.43],[.83,.49],[.69,.53],[.54,.54],[.38,.53],
+    [.25,.53],[.14,.515],[.065,.5],[.019,.49]
+  ]
+  for(const [scale,level] of layers) {
+    rings.push(path.map(([a,b])=>{
+      const x=gather(a,w/2-r)*scale, z=gather(b,d/2-r)*scale
+      const u=x*2/w, v=z*2/d
+      const pinch=min(1,max(0,2*level+.25))
+      const form=back ? .016*u*u+.005*v*v : .006*v+.003*u*u
+      const draw=pinch*(dip(x)+dip(z)+.0015*sin(15*u-4*v)*cos(9*v+2*u))
+      return [x,level*h+form-draw,z]
+    }))
+  }
+  const fabric=shell(rings,(x,y,z)=>[(x+y*.7)/.14,(z+y*.8)/.14])
+  const pipe=new THREE.CatmullRomCurve3(rings[4].map(p=>new THREE.Vector3(...p)),true)
+  const parts=[fabric,new THREE.TubeGeometry(pipe,100,.0017,5,true)]
+  for(const axis of [0,1]){
+    // Twin raised lines of thread sit inside each recessed seam.
+    const i=11+axis*18
+    const points=[...rings.slice(4).map(r=>r[i]), ...rings.slice(4).reverse().map(r=>r[i+36])]
+    for(const offset of [-.002,.002]){
+      const curve=new THREE.CatmullRomCurve3(points.map(([x,y,z])=>
+        new THREE.Vector3(x+(axis?0:offset),y+.0014,z+(axis?offset:0))))
+      parts.push(new THREE.TubeGeometry(curve,42,.00085,4,false))
+    }
+  }
+  return parts
+}
+
 export function createChair() {
+  const apron=timber(.558,.035,.039,0,.328,.308,.008)
+  const p=apron.attributes.position
+  for(let i=0;i<p.count;i++)p.setY(i,p.getY(i)-.012*(1-(p.getX(i)/.279)**2))
+  apron.computeVertexNormals()
   const frame=[
-    timber(.555,.036,.043,0,.329,.247),
-    timber(.555,.036,.043,0,.329,-.205),
-    timber(.54,.018,.43,0,.339,.022),
+    apron,timber(.565,.036,.043,0,.329,-.205),
+    timber(.54,.018,.49,0,.339,.052),
     timber(.54,.048,.026,0,.771,-.329,.006,-.33)
   ]
-  const pins=[]
   for(const side of [-1,1]) {
-    // A broadened palm rest with softer edges and a tapered rear end.
-    const arm=shell([[-.014,.062,.567],[-.011,.071,.579],[.003,.076,.59],[.011,.07,.584],[.014,.061,.574]].map(
-      ([y,w,d])=>outline(w,d,.029).map(([x,z])=>[x*(1+.27*z),y+.008*z+.04*z*z,z])
+    // Flattened arms flare at the palms and sweep up slightly at the back.
+    const arm=shell([[-.013,.054,.565],[-.010,.068,.581],[0,.076,.59],[.009,.07,.584],[.013,.055,.574]].map(
+      ([y,w,d])=>outline(w,d,.025).map(([x,z])=>[x*(1+.27*z),y-.024*z+.047*z*z,z*1.065])
     ),(x,y,z)=>[z+side*.33,(x+y+.07)/.38])
     frame.push(
       chairSide(side*.284),
-      arm.translate(side*.284,.599,.012),
-      timber(.037,.472,.028,side*.253,.553,-.255,.005,-.33)
+      arm.translate(side*.284,.599,.03),
+      timber(.037,.472,.028,side*.253,.553,-.255,.009,-.33)
     )
-    for(const z of [-.245,.235]){
-      pins.push(new THREE.CylinderGeometry(.006,.006,.004,12).rotateZ(Math.PI/2).translate(side*.302,.324,z))
-    }
   }
-  for(let i=-2;i<=2;i++) frame.push(timber(.059,.45,.015,i*.088,.55,-.255,.004,-.33))
-  const seat=cushion(.542,.55,.108,.061,(u,v)=>.009*v+.005*u*u)
-  const back=cushion(.536,.434,.117,.06,(u,v)=>.024*u*u+.003*v*v-.006*cos(5*u)*cos(4*v))
-  const pads=[...seat.map(g=>g.translate(0,.398,.085)),...back.map(g=>g.rotateX(Math.PI/2-.33).translate(0,.6315,-.21))]
-  const plug=wood().clone()
-  plug.name='榫帽'
-  plug.color.setHex(0x765544)
-  return piece('阳台扶手椅',[wood(),frame],[linen('苔绿亚麻',0x919477),pads],[plug,pins])
+  for(let i=-2;i<=2;i++) frame.push(timber(.059,.45,.015,i*.088,.55,-.255,.005,-.33))
+  const pads=[
+    ...loungePad(.542,.55,.108,false).map(g=>g.translate(0,.398,.085)),
+    ...loungePad(.536,.434,.117,true).map(g=>g.rotateX(Math.PI/2-.33).translate(0,.6315,-.21))
+  ]
+  const oak=wood().clone()
+  oak.color.setHex(0x916952)
+  return piece('阳台扶手椅',[oak,frame],[linen('苔绿亚麻',0x5e6245),pads])
 }

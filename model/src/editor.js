@@ -1,10 +1,11 @@
 import * as T from 'three'
+import {seats,arrange,tuck} from './dining-layout.js'
 import {initial,footprint,collision} from './placement.js'
 
 const key='homewalk-layout-2'
 const byId=id=>document.getElementById(id)
 const topics=[
- ['客厅',['sofa','console','trial']],['餐厨',['dining','bar-a','bar-b']],
+ ['客厅',['sofa','console','trial']],['餐厨',['dining',...seats.map(o=>o.id),'bar-a','bar-b']],
  ['窗边茶区',['table','chair','stool-a','stool-b']],
  ['餐厅旁卧室',['office','bed-north','side-north']],
  ['阳台侧卧室',['swivel','bed-south']],['二楼主卧',['bed-up','side-up']]
@@ -18,13 +19,13 @@ const cssColor=n=>'#'+n.toString(16).padStart(6,'0')
 function prepColor(item){
  // Clone only the requested finish, so e.g. tinting a seat leaves adjacent
  // seats, casters, fasteners and the timber frame untouched.
- const leather=item.id==='sofa'||item.id.startsWith('bed')
- const fabric=['chair','office','swivel'].includes(item.id)
+ const leather=item.id==='sofa'||item.id==='office'||item.id.startsWith('bed')
+ const fabric=['chair','swivel'].includes(item.id)
  const mats=new Map()
  item.g.traverse(ch=>{
    const m=ch.material
    if(!ch.isMesh||!m?.isMeshStandardMaterial||m.transparent)return
-   const target=leather?m.name==='油蜡牛皮'||m.name==='床头软皮':
+   const target=leather?m.name==='油蜡牛皮'||m.name==='床头软皮'||m.name==='橄榄绿油蜡皮':
      fabric?['苔绿亚麻','燕麦色织物','书桌椅布面'].includes(m.name):m.map?.name==='veneer'
    if(!target)return
    if(!mats.has(m))mats.set(m,m.clone())
@@ -42,11 +43,12 @@ function marker(scene){
  for(let i=0;i<8;i++)shape.add(new T.Mesh(unit,paint))
  scene.add(shape)
  shape.visible=false
- return (item,state,active)=>{
+ return (item,state,active,error=false)=>{
+  paint.color.setHex(error?0xff8266:0xffd991)
   shape.visible=!!(active&&state.visible)
   if(!shape.visible)return
   shape.position.set(state.x,item.up?2.961:.011,state.z)
-  shape.rotation.y=state.angle*Math.PI/180
+  shape.rotation.y=footprint(item,state).yaw
   const len=Math.min(.19,item.w*.28,item.d*.28)
   shape.children.forEach((ch,i)=>{
     const a=i%2?len:.013,b=i%2?.013:len
@@ -56,7 +58,7 @@ function marker(scene){
  }
 }
 function read(name){try{return JSON.parse(localStorage.getItem(name))}catch{return null}}
-export function editor({list,flat,scene,camera,staticRects,upper,sync,focus,heading,onOpen}){
+export function editor({list,flat,scene,camera,staticRects,upper,sync,focus,heading,onOpen,nearPlayer}){
  const dialog=byId('layout'),select=byId('pieces'),status=byId('layoutStatus')
  const items=Object.values(list)
  const fresh=()=>Object.fromEntries(items.map(o=>[o.id,initial(o)]))
@@ -84,14 +86,34 @@ export function editor({list,flat,scene,camera,staticRects,upper,sync,focus,head
   if(!saved&&typeof old==='boolean')plans[0][o.id].visible=old
  }
  const blocked=(o,s,plan=plans[slot])=>collision(o,s,list,plan,staticRects,upper)
- for(let i=0;i<2;i++)if(items.some(o=>blocked(o,plans[i][o.id],plans[i])))plans[i]=fresh()
+ // Migrate old A/B layouts in place. New seats orbit the saved table.
+ // Keep the user's existing furniture if a new seat cannot fit.
+ for(let i=0;i<2;i++){
+  const plan=plans[i]
+  for(const s of seats)if(!saved?.plans?.[i]?.[s.id]){
+   plan[s.id]={...plan[s.id],...tuck(s,plan.dining),visible:plan.dining.visible}
+  }
+  for(const o of [...seats.map(s=>list[s.id]),...items.filter(o=>!o.seat)])
+   if(blocked(o,plan[o.id],plan))plan[o.id].visible=false
+ }
  const current=()=>plans[slot][item.id]
  const zone=()=>topics.find(([,ids])=>ids.includes(item.id))[1]
- const note='点画面选家具，或从清单切换'
+ const note='拖动家具，划空白处环视'
+ const link=byId('linkSeats'),quick=byId('quick')
+ let linked=true,grab=null
+ function compact(value){
+  dialog.classList.toggle('quick',value)
+  quick.textContent=value?'精调':'收起'
+  quick.setAttribute('aria-expanded',String(!value))
+ }
  let persisted=true
- function update(message=note){
+ function update(message=note,error=false){
   const s=current(),finish=colors[item.id]
-  outlines(item,s,dialog.open)
+  outlines(item,s,dialog.open,error)
+  link.hidden=item.id!=='dining'
+  link.setAttribute('aria-pressed',String(linked))
+  byId('quickName').textContent=item.name
+  byId('resetPiece').textContent=item.seat?'靠桌归位':item.id==='dining'&&linked?'整组复位':'单件复位'
   select.value=item.id
   byId('measures').textContent=item.size||(item.round?'直径 '+Math.round(item.w*100):Math.round(item.w*100)+' × '+Math.round(item.d*100))+' cm'
   byId('orientation').textContent=s.angle+'°'
@@ -106,17 +128,20 @@ export function editor({list,flat,scene,camera,staticRects,upper,sync,focus,head
   for(const b of dialog.querySelectorAll('[data-slot]'))b.setAttribute('aria-pressed',+b.dataset.slot===slot)
   for(const b of dialog.querySelectorAll('[data-move],[data-turn],[data-color]'))b.disabled=!s.visible
   byId('empty').disabled=zone().every(id=>!plans[slot][id].visible)
-  byId('undo').disabled=!history.length
+  byId('quickUndo').disabled=byId('undo').disabled=!history.length
   byId('copyPlan').textContent=slot?'复制到 A':'复制到 B'
   status.textContent=persisted?message:'无法保存到本机，本次操作仍有效'
+ }
+ function pose(o,state){
+  o.g.position.x=state.x;o.g.position.z=state.z
+  o.g.rotation.y=o.angle0+state.angle*Math.PI/180
  }
  function syncPlan(message){
   const down=staticRects.slice(),up=upper.slice()
   for(const o of items){
     const state=plans[slot][o.id],g=o.g
     g.visible=state.visible
-    g.position.x=state.x;g.position.z=state.z
-    g.rotation.y=o.angle0+state.angle*Math.PI/180
+    pose(o,state)
     colors[o.id].apply(state.color)
     if(!g.visible)continue
     const shape=footprint(o,state)
@@ -131,12 +156,25 @@ export function editor({list,flat,scene,camera,staticRects,upper,sync,focus,head
   history.push(JSON.stringify({slot,plans}))
   if(history.length>40)history.shift()
  }
- function modify(props){
-  const next={...current(),...props}
-  const error=blocked(item,next)
-  if(error){update(error);return}
+ // Test the whole group in its proposed pose before committing any part.
+ function propose(props,resetSet=false){
+  const plan=plans[slot],next={...current(),...props}
+  const changed=arrange(plan,item.id,next,linked&&('x' in props||'z' in props||'angle' in props))
+  if(resetSet)for(const seat of seats)changed[seat.id]=initial(list[seat.id])
+  const candidate={...plan,...changed}
+  for(const [id,state] of Object.entries(changed)){
+   const error=blocked(list[id],state,candidate)
+   if(error)return {error}
+   if(grab&&state.visible&&nearPlayer(list[id],footprint(list[id],state)))
+    return {error:'请给自己留出站立空间'}
+  }
+  return {changed}
+ }
+ function modify(props,resetSet=false){
+  const {error,changed}=propose(props,resetSet)
+  if(error){update(error,true);sync();return}
   remember()
-  plans[slot][item.id]=next
+  Object.assign(plans[slot],changed)
   syncPlan()
   return true
  }
@@ -145,24 +183,32 @@ export function editor({list,flat,scene,camera,staticRects,upper,sync,focus,head
   if(pan)focus(o,current())
   else sync()
  }
- function open(){
+ function open(hit){
    if(dialog.open)return
-   const [view,upperLevel]=onOpen()
+   const [view,upperLevel]=onOpen(!!hit)
+   compact(!!hit)
    document.body.classList.add('arranging')
    dialog.show()
    const id=upperLevel?'bed-up':view===6?'bed-south':[7,11].includes(view)?'office':
      [3,13,17].includes(view)?'dining':[1,16,2].includes(view)?'chair':'sofa'
-   choose(list[id])
+   choose(hit||list[id],!hit)
  }
  dialog.onclose=()=>{
+   end(true)
    document.body.classList.remove('arranging')
    outlines(item,current(),false)
    sync()
  }
+ quick.onclick=()=>{compact(!dialog.classList.contains('quick'));sync()}
+ link.onclick=()=>{linked=!linked;update(linked?'移动或旋转圆桌时，近旁餐椅跟随':'只移动圆桌，椅子留在原位')}
  select.onchange=()=>choose(list[select.value])
  byId('aimPiece').onclick=()=>choose(item)
  byId('visibility').onclick=()=>modify({visible:!current().visible})
- byId('resetPiece').onclick=()=>{if(modify(initial(item)))choose(item)}
+ byId('resetPiece').onclick=()=>{
+   const base=initial(item)
+   if(item.seat)Object.assign(base,tuck(item,plans[slot].dining),{color:current().color})
+   if(modify(base,item.id==='dining'&&linked))choose(item)
+ }
  byId('empty').onclick=()=>{
    remember()
    for(const id of zone())plans[slot][id].visible=false
@@ -174,7 +220,7 @@ export function editor({list,flat,scene,camera,staticRects,upper,sync,focus,head
   plans[1-slot]=JSON.parse(JSON.stringify(plans[slot]))
   slot=1-slot;syncPlan('已复制并切换方案，可撤销')
  }
- byId('undo').onclick=()=>{
+ byId('quickUndo').onclick=byId('undo').onclick=()=>{
    if(!history.length)return
    const state=JSON.parse(history.pop());slot=state.slot;plans=state.plans
    syncPlan('已撤销上一步')
@@ -191,16 +237,73 @@ export function editor({list,flat,scene,camera,staticRects,upper,sync,focus,head
    }
  })
  const ray=new T.Raycaster()
- function pick(x,y){
-   if(!dialog.open)return
-   ray.setFromCamera({x:x/innerWidth*2-1,y:1-y/innerHeight*2},camera)
-   ray.far=12
-   const surfaces=[]
-   flat.traverseVisible(o=>{if(o.isMesh&&!o.material.transparent)surfaces.push(o)})
-   const hit=ray.intersectObjects(surfaces,false)[0]
-   for(let o=hit?.object;o;o=o.parent)if(owners.has(o)){choose(owners.get(o),false);return}
-   update('请选择可移动家具，固定柜体保留原位')
+ function cast(x,y){
+  ray.setFromCamera({x:x/innerWidth*2-1,y:1-y/innerHeight*2},camera)
+  return ray.ray
+ }
+ function grabAt(x,y){
+  cast(x,y)
+  ray.far=12
+  // Only the first opaque intersection counts. Never move furniture behind a wall.
+  const surfaces=[]
+  flat.traverseVisible(o=>{if(o.isMesh&&!o.material.transparent)surfaces.push(o)})
+  const hit=ray.intersectObjects(surfaces,false)[0]
+  for(let o=hit?.object;o;o=o.parent){
+   const target=owners.get(o)
+   if(!target)continue
+   if(dialog.open)choose(target,false)
+   else open(target)
+   // Anchor at the touched height so the selected point follows the finger.
+   // When looking nearly level, use screen-space displacement to avoid infinity.
+   const dir=ray.ray.direction
+   const plane=new T.Plane(new T.Vector3(0,1,0),-hit.point.y)
+   grab={x,y,start:current(),point:hit.point,plane,level:dir.y>-.12,
+     scale:2*hit.distance*Math.tan(camera.fov*Math.PI/360)/innerHeight}
+   return true
+  }
+  return false
+ }
+ function move(x,y){
+  if(!grab)return
+  const {start,point,plane,level,scale}=grab
+  let dx,dz
+  if(level){
+   const u=(x-grab.x)*scale,v=(y-grab.y)*scale,a=heading()
+   dx=u*Math.cos(a)+v*Math.sin(a);dz=v*Math.cos(a)-u*Math.sin(a)
+  }else{
+   const r=cast(x,y),p=new T.Vector3()
+   if(r.direction.y>-.05||!r.intersectPlane(plane,p))return
+   dx=p.x-point.x;dz=p.z-point.z
+  }
+  // Sweep along the path, including fast flicks across narrow obstacles.
+  const from=grab.last||start,tx=start.x+dx-from.x,tz=start.z+dz-from.z
+  const steps=Math.max(1,Math.ceil(Math.hypot(tx,tz)/.035))
+  let error=''
+  for(let i=1;i<=steps;i++){
+   const result=propose({x:from.x+tx*i/steps,z:from.z+tz*i/steps})
+   if(result.error){error=result.error;break}
+   grab.changed=result.changed
+   grab.last=result.changed[item.id]
+  }
+  for(const [id,s] of Object.entries(grab.changed||{}))pose(list[id],s)
+  const now=grab.last||start
+  outlines(item,now,true,!!error)
+  status.textContent=error||'移动 '+Math.round(Math.hypot(now.x-start.x,now.z-start.z)*100)+' cm · 松开保存'
+  dialog.classList.toggle('blocked',!!error)
+  sync()
+ }
+ function end(cancel=false){
+  if(!grab)return
+  const {changed,start,last}=grab
+  grab=null
+  dialog.classList.remove('blocked')
+  if(!cancel&&changed&&Math.hypot(last.x-start.x,last.z-start.z)>.001){
+   remember()
+   Object.assign(plans[slot],changed)
+   syncPlan('已放置，可撤销或继续拖动')
+  }else if(changed)syncPlan()
+  else{if(cancel)update();sync()}
  }
  syncPlan()
- return {open,pick,dialog}
+ return {open:()=>open(),grabAt,move,end,dialog}
 }

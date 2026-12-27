@@ -1,5 +1,5 @@
 import {bathroomWall} from './bathroom-window.js'
-import {createOfficeChair} from './seating.js'
+import {createOfficeChair} from './office.js'
 import {partition} from './laundry.js'
 // The two downstairs bedrooms are separate. The landing, patterned partition and
 // cabinet at the top of the stairs follow 全览 78–84s and 003443_628 8–17s.
@@ -147,7 +147,7 @@ function chair(parent,m,x,z,sign){
    const seat=createOfficeChair()
    seat.rotation.y=-half
    g.add(seat)
-   g.userData.piece={id:'office',name:'人体工学办公椅',w:.641,d:.64,view:11}
+   g.userData.piece={id:'office',name:'橄榄绿皮面办公椅',size:'约 63 × 64 × 97 cm',w:.641,d:.64,view:11}
    shadow(0,0,.92,.92,.52)
    return
  }

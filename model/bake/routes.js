@@ -1,3 +1,4 @@
+import {seats,arrange,tuck} from '../src/dining-layout.js'
 import {initial,collision,footprint} from '../src/placement.js'
 import assert from 'node:assert/strict'
 import {checkSurfaces} from './check-surfaces.js'
@@ -21,7 +22,31 @@ for(const item of Object.values(list)){
 assert.equal(collision(list['stool-a'],{...plan['stool-a'],x:.49},list,plan,staticRects,upper),'')
 assert(collision(list.dining,{...plan.dining,x:1.8},list,plan,staticRects,upper))
 assert(collision(list['bar-a'],plan['bar-b'],list,plan,staticRects,upper))
-assert.equal(collision(list.dining,{...plan.dining,x:.15},list,plan,staticRects,upper),'')
+assert.equal(Object.keys(plan).length,21)
+assert.deepEqual(seats.map(o=>o.cord),[true,false,true,false])
+assert.equal(Object.values(list).filter(o=>o.seat).length,4)
+assert.equal(Object.keys(plan).filter(id=>id.startsWith('bar-')).length,2)
+const moved=arrange(plan,'dining',{...plan.dining,x:.15,angle:15},true)
+assert.equal(Object.keys(moved).length,5)
+assert.deepEqual(Object.keys(arrange(plan,'dining',moved.dining,false)),['dining'])
+const separate={...plan,'seat-1':{...plan['seat-1'],x:1.35}}
+assert(!arrange(separate,'dining',moved.dining,true)['seat-1'])
+assert(collision(list.dining,moved.dining,list,plan,staticRects,upper))
+for(const [id,state] of Object.entries(moved)){
+ assert.equal(collision(list[id],state,list,{...plan,...moved},staticRects,upper),'')
+}
+for(const [i,seat] of seats.entries()){
+ const {id}=seat,chair=list[id],at=plan[id],shape=footprint(chair,at)
+ assert.equal(chair.cord,i%2===0)
+ const adjacent=seats[(i+1)%seats.length]
+ assert(Math.abs(at.x*adjacent.x+(at.z-plan.dining.z)*(adjacent.z-plan.dining.z))<1e-8)
+ assert(Math.hypot(shape.x+.76*shape.s,shape.z+.76*shape.c-3.1)<1e-6)
+ assert.deepEqual({...at,...tuck(seat,moved.dining)},moved[id])
+ const pull=distance=>({...at,x:at.x-shape.s*distance,z:at.z-shape.c*distance})
+ assert.equal(collision(chair,pull(.35),list,plan,staticRects,upper),'')
+ assert(collision(chair,pull(-.18),list,plan,staticRects,upper))
+ assert(collision(chair,{...at,angle:180},list,plan,staticRects,upper))
+}
 console.log('Placement verified for',Object.keys(plan).length,'pieces')
 const rects=staticRects.concat(Object.values(list).filter(o=>!o.hidden&&!o.up).map(o=>o.bounds))
 upper.push(...Object.values(list).filter(o=>o.up).map(o=>o.bounds))

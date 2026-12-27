@@ -10,6 +10,18 @@ fs.mkdirSync('study',{recursive:true})
 const scene=new T.Scene(),house=room(scene)
 const all=prepare(house.flat)
 let nodes=0,indices=0,meshes=[],chunks=[],lights=[]
+const generated=new Set()
+function writePattern(map){
+ const {width,height,data}=map.image
+ // The seating uses linear DataTextures, with row zero at the bottom.
+ const canvas=createCanvas(width,height),ctx=canvas.getContext('2d')
+ const pixels=ctx.createImageData(width,height)
+ for(let y=0;y<height;y++)
+  pixels.data.set(data.subarray(4*y*width,4*(y+1)*width),4*(height-1-y)*width)
+ ctx.putImageData(pixels,0,0)
+ fs.writeFileSync('study/'+map.name+'.png',canvas.toBuffer('image/png'))
+ generated.add(map.name)
+}
 function save(o,trace){
  const m=o.material,g=o.geometry,{position:p,normal:n,uv}=g.attributes,count=p.count
  const v=new T.Vector3(),mat=new T.Matrix3().getNormalMatrix(o.matrixWorld)
@@ -29,6 +41,11 @@ function save(o,trace){
  if(o.matrixWorld.determinant()<0)for(let i=0;i<idx.length;i+=3)[idx[i],idx[i+1]]=[idx[i+1],idx[i]]
  const c=m.color?.toArray()||[.02,.02,.02]
  const data={name:o.name||o.parent.name,color:c,tex:m.map?.name||'',rough:m.roughness??.1,metal:m.metalness??0,type:m.type,opacity:m.opacity,kind,count,tris:idx.length/3,start:nodes,idx:indices,screen:!!o.isReflector,light:m.isMeshBasicMaterial}
+ if(process.env.RENDER){
+  if(m.map?.isDataTexture&&data.tex&&!generated.has(data.tex))writePattern(m.map)
+  data.finish=m.name
+  for(let c=o;c;c=c.parent)if(c.userData.piece)data.piece=c.userData.piece.name
+ }
  if(trace){
   const average=data.tex==='oak'?[.24,.137,.097]:data.tex==='veneer'?[.45,.39,.3]:[1,1,1]
   chunks.push(new Uint32Array([count,idx.length/3,kind]),new Float32Array(c.map((v,j)=>v*average[j])),vertices,idx)
