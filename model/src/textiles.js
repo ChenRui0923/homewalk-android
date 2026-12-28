@@ -112,9 +112,16 @@ function kilim(u,v){
   if(abs(x-.46*Math.sign(z))<.196&&abs(b-.29)<.009)return camel
   return ivory
 }
-export function createRug(){
+// Natural undyed field with a stepped, tone-on-tone cut-pile inset.
+function flaxPile(u,v){
+  const d=min(2*min(u,1-u),2.78*min(v,1-v))
+  const nap=1+.037*cos(PI*420*u)*sin(PI*584*v)+.015*cos(PI*114*v)+.009*sin(210*u)
+  const light=d<.009?.79:d<.085?.945:d<.099?.835:d<.121?.97:d<.13?.89:1
+  return [195,176,149].map(n=>n*nap*light)
+}
+export function createRug(plain=false){
   const root=group('燕麦色手织羊毛毯')
-  const mat=wool('羊毛平织',0xf5eddf,fabric('woolKilim',768,1088,kilim))
+  const mat=plain?wool('原麻圈绒',0xfff9ef,fabric('flaxPile',768,1088,flaxPile)):wool('羊毛平织',0xf5eddf,fabric('woolKilim',768,1088,kilim))
   const body=new T.BoxGeometry(2,.007,2.78,52,1,72)
   body.translate(0,.0055,0)
   const {position:p,uv}=body.attributes
@@ -210,7 +217,7 @@ const hem=[
 ]
 // Shares the sofa origin. Slide along X to choose the seat. Folds begin
 // shallow across the leather, deepening as they clear the cushion lip.
-export function createThrow(){
+export function createThrow(plain=false){
   const root=group('燕麦色流苏盖毯'),blanket=cloth(),fringe=cloth()
   const path=new T.CatmullRomCurve3([
     [-.056,.431],[.096,.435],[.293,.446],[.377,.444],[.433,.433],
@@ -233,12 +240,12 @@ export function createThrow(){
     blanket.panel(68,1,(u,k)=>point(u,side,k),!!side)
     blanket.panel(1,54,(k,v)=>point(side,v,k),!!side)
   }
-  const weave=fabric('oatThrow',384,640,(u,v)=>{
-    const dye=bands(v,hem)
+  const weave=fabric(plain?'flaxThrow':'oatThrow',384,640,(u,v)=>{
+    const dye=plain?(v>.976?flax:ivory):bands(v,hem)
     const rib=1+.072*cos(tau*(64*u+2.2*abs(sin(tau*v*22))))
     return dye.map(c=>c*rib)
   })
-  add(root,'羊毛斜纹',blanket.geometry(),wool('燕麦斜纹',0xead6b9,weave))
+  add(root,'羊毛斜纹',blanket.geometry(),wool('燕麦斜纹',plain?0xfff8ef:0xead6b9,weave))
   for(let j=0;j<56;j++){
     const start=point((j+.5)/56,1,.5),phase=j*2.73
     fringe.panel(5,4,(u,v)=>{

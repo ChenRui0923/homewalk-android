@@ -4,6 +4,7 @@ import {createCanvas} from '@napi-rs/canvas'
 import {prepare} from '../src/surfaces.js'
 import {addLandingDoor} from '../src/bedrooms.js'
 import {materials} from '../src/assets.js'
+import {edition,design} from '../src/schemes.js'
 import {room} from '../src/room.js'
 global.document={createElement:tag=>createCanvas(1,1)}
 fs.mkdirSync('study',{recursive:true})
@@ -25,17 +26,17 @@ function writePattern(map){
 function save(o,trace){
  const m=o.material,g=o.geometry,{position:p,normal:n,uv}=g.attributes,count=p.count
  const v=new T.Vector3(),mat=new T.Matrix3().getNormalMatrix(o.matrixWorld)
- let original=false,kind=o.userData.contactOnly?2:0
+ let spare=0,kind=o.userData.contactOnly?2:0
  for(let c=o;c;c=c.parent){
-  if(c.userData.original)original=true
+  if(c.userData.spare)spare=c.userData.spare
   if(c===house.list.trial.g)kind=3
   else if(c===house.list.sofa.g)kind=1
   else if(c===house.list.cart3.g)kind=4
   else if(c===house.list.cart2.g)kind=5
-  else if(c.userData.piece?.decor)kind=6
+  else if(c.userData.piece?.decor)kind=c.visible?6:10
   else if(Object.values(house.list).some(k=>k.g===c))kind=2
  }
- if(original)kind=7
+ if(spare)kind=6+spare
  const vertices=new Float32Array(count*8)
  for(let i=0;i<count;i++){
   v.fromBufferAttribute(p,i).applyMatrix4(o.matrixWorld).toArray(vertices,i*8)
@@ -50,7 +51,10 @@ function save(o,trace){
   if(m.map?.isDataTexture&&data.tex&&!generated.has(data.tex))writePattern(m.map)
   data.finish=m.name
   if(m.emissive?.getHex())data.emission=m.emissive.toArray().map(v=>v*m.emissiveIntensity)
-  for(let c=o;c;c=c.parent)if(c.userData.piece)data.piece=(!original&&house.list[c.userData.piece.id].variant?.name)||c.userData.piece.name
+  for(let c=o;c;c=c.parent)if(c.userData.piece){
+   const id=c.userData.piece.id
+   data.piece=design(house.list[id],{edition:spare?spare-1:edition(id,'tea')}).name
+  }
  }
  if(trace){
   const average=data.tex==='oak'?[.24,.137,.097]:data.tex==='veneer'?[.45,.39,.3]:[1,1,1]

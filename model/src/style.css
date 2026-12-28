@@ -241,15 +241,20 @@ nav.glass button{padding:0 clamp(11px,1.33vw,24px);font-size:14px}
 #layout .styleTabs button[aria-pressed=true]{color:#304b3a;background:#fffdf8;box-shadow:0 2px 4px #352e2310;font-weight:600}
 #layout .styleViews button{color:#455e4c;gap:4px}
 #layout .styleViews button[aria-pressed=true]{font-weight:650;background:#ede9df}
-#layout .styleViews button:before{content:'◎';font-size:16px}
+@media(min-width:380px){
+ #layout .styleViews button:before{content:'◎';font-size:15px}
+}
+#layout .styleViews button{white-space:nowrap;padding:0 2px}
 #layout .schemes{margin-bottom:4px}
 #layout .schemes button{gap:7px;color:#655543;box-shadow:inset 0 0 0 1px #6e625335;font-weight:650}
 #layout .schemes button small{font-size:11px;font-weight:400;opacity:.9}
 #layout .schemes button:before{content:'';width:10px;height:10px;border-radius:50%;background:#ce8354;box-shadow:4px 0 #f2d8a4;margin-right:3px}
+#layout .schemes [data-scheme=tea]:before{background:#354f55;box-shadow:4px 0 #ebd7b9}
+#layout .schemes [data-scheme=tea][aria-pressed=true]{background:#745440}
 #layout .schemes [data-scheme=pine]:before{background:#969c69;box-shadow:4px 0 #f0ddbb}
 #layout .schemes button[aria-pressed=true]{background:#254c50;color:white}
 #layout .schemes [data-scheme=pine][aria-pressed=true]{background:#565e3a}
-#styleItems{display:grid;grid-auto-rows:max-content;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;margin:6px 0 10px}
+#styleItems{display:grid;max-height:min(35dvh,350px);overflow:auto;overscroll-behavior:contain;grid-auto-rows:max-content;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;margin:6px 0 10px}
 #layout #styleItems button{justify-content:start;gap:7px;padding:0 8px;background:#f0ece4;white-space:nowrap;color:#605a51;font-size:13px}
 #layout #styleItems button:before{content:'';width:15px;height:15px;border-radius:50%;box-shadow:inset 0 0 0 1px #b4afa4;text-align:center;line-height:15px;font-size:11px}
 #layout #styleItems button[aria-pressed=true]{color:#304d3c;background:#e6ebdf}

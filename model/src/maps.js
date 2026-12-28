@@ -1,3 +1,4 @@
+import mist from './maps/mist.jpg'
 import tide from './maps/tide.jpg'
 import * as T from 'three'
 import oak from './maps/wood_floor_diff_2k.jpg'
@@ -13,12 +14,12 @@ import avenue from './maps/avenue.jpg'
 import facade from './maps/facade.jpg'
 import foliage from './maps/foliage.jpg'
 const exterior={skyline,foliage,hills,district,avenue,facade}
-const paths={tide,oak,oakN,oakR,veneer,veneerN,hide,...exterior}
+const paths={mist,tide,oak,oakN,oakR,veneer,veneerN,hide,...exterior}
 const cache={}
 export function map(id){
  if(!cache[id]){
   const t=typeof window==='undefined'?new T.Texture():new T.TextureLoader().load(paths[id])
-  t.name=id;t.colorSpace=['oak','veneer','tide',...Object.keys(exterior)].includes(id)?T.SRGBColorSpace:T.NoColorSpace
+  t.name=id;t.colorSpace=['oak','veneer','tide','mist',...Object.keys(exterior)].includes(id)?T.SRGBColorSpace:T.NoColorSpace
   t.wrapS=t.wrapT=T.RepeatWrapping;t.anisotropy=8
   if(id in exterior)t.wrapS=t.wrapT=T.ClampToEdgeWrapping
   cache[id]=t

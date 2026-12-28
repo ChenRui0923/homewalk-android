@@ -114,9 +114,23 @@ function boot(){
   x=-1.32;z=-.18;yaw=-half;pitch=-.313;sofaView=true
   clearPosition()
  }
+ // Face the table from its long side, staying in the window aisle.
+ function teaFront(state){
+  setMode(false)
+  go(1)
+  const a=state.angle*PI/180
+  x=state.x-1.46*Math.cos(a);z=state.z+1.46*Math.sin(a)
+  if(!legal(x,z)){x=views[1][0];z=views[1][1];clearPosition()}
+  const dx=x-state.x,dz=z-state.z
+  yaw=Math.atan2(dx,dz);pitch=-Math.atan2(.66,Math.max(.24,Math.hypot(dx,dz)))
+ }
  function restoreView(){
   const id=location.hash.slice(1)
   if(id==='sofa')return sofaFront()
+  if(id==='tea'){
+   const table=list.table.g
+   return teaFront({...table.position,angle:table.rotation.y*180/PI})
+  }
   if(id==='wardrobe'){
    go(6)
    x=-2.88;z=.823;yaw=-.76;pitch=-.08
@@ -125,7 +139,6 @@ function boot(){
   go(Object.hasOwn(viewsById,id)?viewsById[id]:0)
  }
  addEventListener('hashchange',restoreView)
- restoreView()
  const layout=editor({list,flat,scene,camera,staticRects,upper,heading:()=>yaw,
   nearPlayer(item,shape){
    return item.up===(y>2.35)&&touches(shape,x,z,.173)
@@ -142,6 +155,7 @@ function boot(){
   focus(item,state){
     setMode(false)
     go(item.view)
+    if(item.id==='table'||item.tea)return teaFront(state)
     if(item.seat){
       // Look in from the aisle behind this backrest. Looking across the
       // table would hide the selected chair behind the top and other seats.
@@ -179,6 +193,7 @@ function boot(){
     dirty=true
   }
  })
+ restoreView()
  $('#first').onclick=()=>setMode(false);$('#third').onclick=()=>setMode(true)
  $('#reset').onclick=()=>go(0)
  $$('[data-view]').forEach(b=>b.onclick=()=>{$('#places').close();go(+b.dataset.view)})

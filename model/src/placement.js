@@ -1,3 +1,5 @@
+import {edition,visibleIn,design} from './schemes.js'
+
 // Horizontal footprint in world metres. Positive yaw takes +Z towards +X.
 export function footprint(item,state){
  const {w,d,round}=item,{x,z,angle}=state,a=angle*Math.PI/180+(item.seat?item.angle0:0),c=Math.cos(a),s=Math.sin(a)
@@ -40,9 +42,9 @@ function underRim(table,chair){
  const back={...chair,x:chair.x-chair.s*(chair.d-.055),z:chair.z-chair.c*(chair.d-.055),d:.055}
  return !touches(chair,table.x,table.z,.45)&&!touches(back,table.x,table.z,table.w+.01)
 }
-export function initial(o,modern=true){
- const state={x:o.x,z:o.z,angle:0,visible:!o.hidden&&(!o.tide||modern),color:0}
- if(o.variant)state.modern=modern
+export function initial(o,look='tea'){
+ const state={x:o.x,z:o.z,angle:0,visible:visibleIn(o,look),color:0}
+ if(o.options)state.edition=edition(o.id,look)
  return state
 }
 export function collision(item,next,list,plan,lower,upper){
@@ -73,7 +75,7 @@ export function collision(item,next,list,plan,lower,upper){
   if(other.id==='table'&&item.id.startsWith('stool')&&nested(shape,a))continue
   if(item.id==='dining'&&other.seat&&underRim(a,shape))continue
   if(other.id==='dining'&&item.seat&&underRim(shape,a))continue
-  return '与'+(state.modern?other.variant.name:other.name)+'重叠'
+  return '与'+design(other,state).name+'重叠'
  }
  return ''
 }

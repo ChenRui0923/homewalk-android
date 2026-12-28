@@ -63,12 +63,12 @@ function panorama(){
  t.minFilter=T.LinearMipmapLinearFilter;t.anisotropy=4;t.needsUpdate=true
  return t
 }
-export function createPrint(){
+export function createPrint(mist=false){
  const g=new T.Group(),{box,plane}=kit(g)
  const timber=std(0x77442c,.46,0,{map:map('veneer'),name:'窄边胡桃画框'})
  const paper=std(0xfff6e1,.93)
  box(1.604,.74,.023,0,0,-.005,paper)
- plane(1.464,.61,0,.008,.0075,std(0xffffff,.88,0,{map:panorama(),name:'松影 · 套色版画'}))
+ plane(1.464,.61,0,.008,.0075,std(0xffffff,.88,0,{map:mist?map('mist'):panorama(),name:mist?'松汀 · 绢本水墨':'松影 · 套色版画'}))
  for(const side of [-1,1]){
   box(1.64,.018,.045,0,side*.379,0,timber,.002)
   box(.018,.74,.045,side*.811,0,0,timber,.002)
