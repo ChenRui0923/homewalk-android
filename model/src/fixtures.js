@@ -4,6 +4,7 @@ export function lightFittings(group,{frame,wood}){
  const {cyl}=kit(group)
  const brass=std(0x765746,.28,.72),cream=std(0xf0e7ce,.27,.12),metal=std(0x473428,.34,.6)
  const smoke=std(0xc8ac8c,.085,.46,{transparent:true,opacity:.52,depthWrite:false,envMapIntensity:4.8})
+ smoke.name='客厅琥珀灯罩'
  const z0=-.54
  cyl(.085,.065,.045,0,2.69,z0,metal)
  cyl(.009,.009,.29,0,2.54,z0,metal)
@@ -17,11 +18,17 @@ export function lightFittings(group,{frame,wood}){
    const u=x*.34,v=z0+z*.34
    cyl(.05,.024,.025,u,2.318,v,metal)
    cyl(.025,.025,.05,u,2.345,v,brass)
-   const lamp=add(group,new T.SphereGeometry(.076,28,20),smoke,u,2.406,v)
-   lamp.scale.y=1.11
+   // Blown amber cup, pinched neck, solid socket and exposed warm filament.
+   const shell=[[.028,-.072],[.045,-.067],[.064,-.05],[.075,-.025],[.077,.004],
+     [.073,.033],[.066,.053],[.054,.073],[.049,.079],[.046,.079],[.046,.075]]
+   const lamp=add(group,new T.LatheGeometry(shell.map(p=>new T.Vector2(...p)),40),smoke,u,2.406,v)
+   smoke.side=T.DoubleSide
    const b=add(group,new T.SphereGeometry(.028,12,10),std(0xfff1d8,.2,.05,{emissive:0xffedc0,emissiveIntensity:1.83}),u,2.39,v)
    b.scale.y=1.25
-   cyl(.032,.038,.008,u,2.483,v,brass)
+   cyl(.032,.033,.007,u,2.343,v,brass)
+   cyl(.015,.015,.02,u,2.359,v,metal)
+   const fire=basic(0xffd185)
+   for(const side of [-1,1])path(group,[[u+.008*side,2.396,v],[u+.009*side,2.424,v],[u,2.438,v],[u-.006*side,2.426,v]],.0014,fire)
  }
  // Smoked glass shaded sockets sit above the decorative stem.
  const start=group.children.length

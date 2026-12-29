@@ -1,3 +1,5 @@
+import {dualLight} from './time-of-day.js'
+import warmMap from './maps/evening.gz'
 import * as T from 'three'
 import {gunzipSync} from 'fflate'
 import irradiance from './maps/room.gz'
@@ -44,13 +46,15 @@ function polished(mat){
 export function shade(flat){
  const geos=prepare(flat),raw=gunzipSync(irradiance)
  const total=geos.reduce((n,o)=>n+o.geometry.attributes.position.count,0)
- const match=raw.length===4*total
+ const evening=gunzipSync(warmMap),match=raw.length===4*total&&evening.length===total
  if(!match)console.warn('Scene changed, rerun bake/compute.sh for updated light')
  let k=0
  for(const o of geos){
   const m=o.material,g=o.geometry,p=g.attributes.position,c=g.attributes.color,color=new Float32Array(p.count*3)
   const wood=m.map?.name==='oak',cabinet=m.map?.name==='veneer'
-  if(wood)polished(m)
+  const warm=new Uint8Array(p.count*3)
+  if(wood&&!m.vertexColors)polished(m)
+  dualLight(m)
   // MSAA can extrapolate the depth of an almost edge-on panel past an
   // opaque wall. Use slope bias for room and cabinet panels only. No
   // constant depth shift on head-on surfaces, flooring or glass.
@@ -64,13 +68,18 @@ export function shade(flat){
   for(let i=0;i<p.count;i++,k+=4){
    const ao=match?raw[k+3]/255:.88
    const indirect=.055+.25*ao**1.65
+   const glow=match?5*(evening[k/4]/255)**2:.25
+   const late=(.024+.104*ao**1.65+.94*glow/(1+.54*glow))*(.60+.47*ao)
+   const tint=cabinet?[.95,.68,.48]:[1,.71,.50]
    for(let j=0;j<3;j++){
+    warm[i*3+j]=Math.min(255,Math.round(255/1.35*late*tint[j]*(c?c.array[i*3+j]:1)))
     const a=match?raw[k+j]/255:.25,light=a*a*5
     const b=(indirect+light*1.25/(1+light*.36))*(.64+.44*ao)
     color[i*3+j]=b*(cabinet?(j===0?.83:j===1?.918:1.07):(j===0?.94:j===1?.986:1.03))*(c?c.array[i*3+j]:1)
    }
   }
   m.vertexColors=true
+  g.setAttribute('warmColor',new T.BufferAttribute(warm,3,true))
   g.setAttribute('color',new T.BufferAttribute(color,3))
  }
  flat.traverse(o=>{

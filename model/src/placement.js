@@ -1,8 +1,8 @@
-import {edition,visibleIn,design} from './schemes.js'
+import {edition,visibleIn,design,home} from './schemes.js'
 
 // Horizontal footprint in world metres. Positive yaw takes +Z towards +X.
 export function footprint(item,state){
- const {w,d,round}=item,{x,z,angle}=state,a=angle*Math.PI/180+(item.seat?item.angle0:0),c=Math.cos(a),s=Math.sin(a)
+ const opt=design(item,state),w=opt.w??item.w,d=opt.d??item.d,round=opt.round??item.round,{x,z,angle}=state,a=angle*Math.PI/180+(item.seat?item.angle0:0),c=Math.cos(a),s=Math.sin(a)
  const dx=round?w/2:(Math.abs(c)*w+Math.abs(s)*d)/2
  const dz=round?d/2:(Math.abs(c)*d+Math.abs(s)*w)/2
  const shape={x,z,c,s,w:w/2,d:d/2,round,yaw:a}
@@ -45,7 +45,7 @@ function underRim(table,chair){
 export function initial(o,look='tea'){
  const state={x:o.x,z:o.z,angle:0,visible:visibleIn(o,look),color:0}
  if(o.options)state.edition=edition(o.id,look)
- return state
+ return Object.assign(state,home(o,state))
 }
 export function collision(item,next,list,plan,lower,upper){
  if(!next.visible||item.locked)return ''

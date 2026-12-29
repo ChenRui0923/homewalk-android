@@ -1,5 +1,5 @@
-import {decor,anchor,placement,withFloorPieces,scheme} from './decor.js'
-import {edition,design as selectedDesign,looks} from './schemes.js'
+import {decor,anchor,supported,placement,withFloorPieces,scheme} from './decor.js'
+import {restyle,home,edition,design as selectedDesign,looks} from './schemes.js'
 import * as T from 'three'
 import {seats,arrange,tuck} from './dining-layout.js'
 import {upgradeLounge,swapCart} from './lounge-layout.js'
@@ -36,6 +36,7 @@ function prepColor(item){
      // Material.clone omits the sofa's view-dependent wax highlights.
      const copy=m.clone()
      copy.onBeforeCompile=m.onBeforeCompile
+     copy.customProgramCacheKey=m.customProgramCacheKey
      mats.set(m,copy)
    }
    ch.material=mats.get(m)
@@ -57,12 +58,13 @@ function marker(scene){
   shape.visible=!!(active&&!item.locked&&state.visible)
   if(!shape.visible)return
   shape.position.set(state.x,item.up?2.961:.011,state.z)
-  shape.rotation.y=footprint(item,state).yaw
-  const len=Math.min(.19,item.w*.28,item.d*.28)
+  const outline=footprint(item,state),w=outline.w*2,d=outline.d*2
+  shape.rotation.y=outline.yaw
+  const len=Math.min(.19,w*.28,d*.28)
   shape.children.forEach((ch,i)=>{
     const a=i%2?len:.013,b=i%2?.013:len
     ch.scale.set(a,1,b)
-    ch.position.set((i&2?-1:1)*(item.w+.088-a)/2,0,(i&4?-1:1)*(item.d+.088-b)/2)
+    ch.position.set((i&2?-1:1)*(w+.088-a)/2,0,(i&4?-1:1)*(d+.088-b)/2)
   })
  }
 }
@@ -72,7 +74,7 @@ export function editor({list,flat,scene,camera,staticRects,upper,sync,focus,head
  const items=Object.values(list)
  const fresh=look=>Object.fromEntries(items.map(o=>[o.id,initial(o,look)]))
  const outlines=marker(scene),colors={},owners=new Map(),history=[]
- let saved=read(key),slot=saved?.slot===1?1:0,plans=[fresh('tea'),fresh('pine')],item=list.sofa
+ let saved=read(key),slot=saved?.slot===1?1:0,plans=[fresh('dusk'),fresh('pine')],item=list.sofa
  for(const [room,ids] of topics){
   const group=document.createElement('optgroup')
   group.label=room
@@ -115,19 +117,18 @@ export function editor({list,flat,scene,camera,staticRects,upper,sync,focus,head
  for(let i=0;i<2;i++){
   const plan=plans[i]
   const oldPlan=saved?.plans?.[i]
-  if(oldPlan?.rug&&!oldPlan.runner){
-   // Earlier builds persisted the untouched default on first launch.
-   // Refresh that look, but never overwrite a customised checklist.
-   const untouched=i===0&&decor.filter(o=>!o.tea).every(o=>oldPlan[o.id]?.visible)&&
-    items.filter(o=>o.options&&o.id!=='throw').every(o=>oldPlan[o.id]?.modern===true)
-   if(untouched){
-    for(const o of items){
-     if(o.options)plan[o.id].edition=edition(o.id,'tea')
-     if(o.decor)plan[o.id].visible=initial(o).visible
-    }
-   }else{
-    for(const o of decor)if(!oldPlan[o.id])plan[o.id].visible=false
-   }
+  if(oldPlan?.rug&&!oldPlan.opal){
+   // Preserve every non-stock plan, including earlier A/B layouts in
+   // which the plant did not yet have an edition or an alternate lamp.
+   const prior=oldPlan.runner?'tea':'tide'
+   const untouched=i===0&&items.every(o=>{
+    if(o.dusk||(!oldPlan.runner&&o.tea))return true
+    const s=oldPlan[o.id],base=initial(o,prior)
+    if(!s||s.x!==base.x||s.z!==base.z||s.angle||s.color||s.visible!==base.visible)return false
+    return !o.options||(s.edition??Number(!!s.modern))===base.edition
+   })
+   if(untouched)Object.assign(plan,fresh('dusk'))
+   else for(const o of decor)if(!oldPlan[o.id])plan[o.id].visible=false
   }
   for(const s of seats)if(!saved?.plans?.[i]?.[s.id]){
    plan[s.id]={...plan[s.id],...tuck(s,plan.dining),visible:plan.dining.visible}
@@ -182,8 +183,8 @@ export function editor({list,flat,scene,camera,staticRects,upper,sync,focus,head
   for(const [id,b] of checklist){
    b.textContent=design(list[id]).name
    b.setAttribute('aria-pressed',plan[id].visible)
-   b.disabled=!!list[id].host&&!plan[anchor(list[id],plan)].visible
-   b.title=b.disabled?'请先显示承托家具':hint(list[id])
+   b.disabled=!supported(list[id],plan)
+   b.title=b.disabled?(list[id].board?'请先换上胡桃双门矮柜':'请先显示对应的边几或承托家具'):hint(list[id])
   }
   for(const b of dialog.querySelectorAll('[data-look]'))b.setAttribute('aria-pressed',b.dataset.look===item.id)
   byId('bare').disabled=decor.every(o=>!plan[o.id].visible)
@@ -227,6 +228,9 @@ export function editor({list,flat,scene,camera,staticRects,upper,sync,focus,head
   for(const o of items){
     const state=placed(o),g=o.g
     g.visible=state.visible
+    if(o.id==='tray'||o.id==='cart2'){
+     for(const child of g.children)if(child.userData.onlyFor)child.visible=child.userData.onlyFor.includes(state.edition)
+    }
     if(o.options){
      for(let i=0;i<=o.options.length;i++)g.children[i].visible=i===state.edition
      const option=select.querySelector('option[value="'+o.id+'"]')
@@ -319,8 +323,11 @@ export function editor({list,flat,scene,camera,staticRects,upper,sync,focus,head
  }
  change.onclick=()=>{
    if(!item.options)return
+   const next=restyle(item,current(),nextEdition())
+   const why=blocked(item,next,{...plans[slot],[item.id]:next})
+   if(why){update('无法换款 · '+why,true);return}
    remember()
-   current().edition=nextEdition()
+   Object.assign(current(),next)
    syncPlan('已换为'+design(item).name)
  }
  function applyScheme(look){
@@ -328,7 +335,7 @@ export function editor({list,flat,scene,camera,staticRects,upper,sync,focus,head
    remember()
    plans[slot]=next
    syncPlan(skipped.length?'空间不足 · '+skipped.join('、')+'未摆放':
-     '已换为'+looks[look].name+'，保留家具位置')
+     '已换为'+looks[look].name+'，可撤销')
  }
  byId('styleAll').onclick=()=>toggleStyle(null,true)
  byId('bare').onclick=()=>toggleStyle(null,false)
@@ -351,7 +358,10 @@ export function editor({list,flat,scene,camera,staticRects,upper,sync,focus,head
  byId('resetPiece').onclick=()=>{
    const base=initial(item)
    base.visible=true
-   if(item.options)base.edition=current().edition
+   if(item.options){
+    base.edition=current().edition
+    Object.assign(base,home(item,base))
+   }
    if(item.seat)Object.assign(base,tuck(item,plans[slot].dining),{color:current().color})
    if(modify(base,item.id==='dining'&&linked))choose(item)
  }
@@ -360,7 +370,7 @@ export function editor({list,flat,scene,camera,staticRects,upper,sync,focus,head
    for(const id of zone())plans[slot][id].visible=false
    syncPlan('已隐藏本区家具，可撤销')
  }
- byId('restore').onclick=()=>{remember();plans[slot]=fresh(slot?'pine':'tea');syncPlan('已恢复本方案，可撤销');focus(item,placed(item))}
+ byId('restore').onclick=()=>{remember();plans[slot]=fresh(slot?'pine':'dusk');syncPlan('已恢复本方案，可撤销');focus(item,placed(item))}
  byId('copyPlan').onclick=()=>{
   remember()
   plans[1-slot]=JSON.parse(JSON.stringify(plans[slot]))

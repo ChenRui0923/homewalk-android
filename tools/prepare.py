@@ -33,7 +33,7 @@ if source is None:
 else:
     html=gzip.decompress((source/'index.gz').read_bytes()).decode()
     html=html[:html.index("document.getElementById('comparison').onclick=")]
-assert html.count('data-file="data:image') == 15
+assert html.count('data-file="data:image') in ((18,) if source is None else (15,18))
 html=html.replace('退出访问','回到客厅').replace('此浏览器无法启动三维漫游，请开启 WebGL 2 和硬件加速。','三维模式需要 WebGL 2，请更新系统 WebView。')
 html=html.replace('拖动画面环视，用左下角摇杆、WASD 或方向键移动。按 Q / E 转向，按 V 切换人称，按 R 回到起点。下方地点可以直接跳转。','用一根手指拖动画面环视，按住左下角摇杆移动。点「全部空间」可跳转到房间。用系统返回键关闭弹窗。')
 html=html.replace('按实拍重建 · 尺寸待校准','离线版 · 按实拍重建')

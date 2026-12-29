@@ -280,3 +280,10 @@ nav.glass button{padding:0 clamp(11px,1.33vw,24px);font-size:14px}
 @media(max-height:530px) and (orientation:landscape){
  #layout.styling #styleItems{max-height:calc(100dvh - 272px);min-height:64px}
 }
+
+#twilight[aria-pressed=false] .sun,#twilight[aria-pressed=true] .moon{display:none}
+#twilight[aria-pressed=true]{background:#503622cd;color:#ffdd9f}
+#layout .schemes [data-scheme=dusk]:before{background:#9b4530;box-shadow:4px 0 #b6af83}
+#layout .schemes [data-scheme=dusk][aria-pressed=true]{background:#613b2a}
+#layout .schemes button{white-space:nowrap;padding:0 3px;gap:5px}
+@media(max-width:360px){#layout .schemes button:before{display:none}}

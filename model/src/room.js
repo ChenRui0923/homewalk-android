@@ -1,5 +1,6 @@
 import {edition,visibleIn} from './schemes.js'
-import {decor,variants} from './decor.js'
+import {initial} from './placement.js'
+import {decor,variants,placement} from './decor.js'
 import {district} from './district.js'
 import * as T from 'three'
 import {Reflector} from 'three/addons/objects/Reflector.js'
@@ -198,7 +199,7 @@ function tryTable(g,m){
  cyl(.168,.168,.038,0,.024,0,m.frame,48)
  shadow(0,0,.84,.91,.35)
 }
-export function room(scene){
+export function room(scene,look='tea'){
  const m=materials(),flat=new T.Group();flat.name='居所 · 全屋';scene.add(flat)
  structure(flat,m);media(flat,m);storage(flat,m)
  lightFittings(flat,m);windowSide(flat,m)
@@ -219,13 +220,13 @@ export function room(scene){
  const list={}
  for(const item of [...furniture,...decor]){
   const g=new T.Group(),o=item.make()
-  g.visible=visibleIn(item,'tea')
+  g.visible=visibleIn(item,look)
   g.name=item.name;g.add(o);g.position.set(item.x,item.y||0,item.z)
   // The four chairs store dimensions in seat coordinates. Existing pieces
   // use their axis-aligned dimensions at the original placement.
   const pivot=item.seat?g:o
   pivot.rotation.y=item.angle*PI/180
-  const active=edition(item.id,'tea')
+  const active=edition(item.id,look)
   for(const option of variants[item.id]||[]){
    const replacement=option.make()
    replacement.rotation.y=(option.angle??item.angle)*PI/180
@@ -242,7 +243,18 @@ export function room(scene){
    shadow(0,0,item.w*1.59,item.d*1.37,item.seat?.25:.43)
    shadow(0,0,item.w*1.23,item.d*1.18,item.seat?.24:.39)
   }
-  if(item.alternate)for(const xx of [-.17,.17])for(const zz of [-.122,.122])shadow(xx,zz,.075,.072,.55)
+  if(item.alternate)for(const xx of [-.17,.17])for(const zz of [-.122,.122]){
+    shadow(xx,zz,.075,.072,.55)
+    if(item.id==='cart2')g.children.at(-1).userData.onlyFor=[0,1]
+  }
+  if(item.id==='tray'){
+    for(const xx of [-.142,.142])for(const zz of [-.342,.342]){
+      shadow(xx,zz,.093,.093,.60)
+      g.children.at(-1).userData.onlyFor=[2]
+    }
+    shadow(0,0,.52,1.06,.48)
+    g.children.at(-1).userData.onlyFor=[2]
+  }
   if(item.id==="coffee")for(const sign of [-1,1])shadow(sign*.034,sign*.295,.37,.385,.75,.012)
   if(item.id==="tray")shadow(0,0,.255,.255,.83)
   if(item.id==="sofa"){for(const xx of [-.365,.36]) for(const zz of [-1.29,0,1.29]){shadow(xx,zz,.38,.46,.49,.012)}}
@@ -259,6 +271,13 @@ export function room(scene){
    const {id,w,d,view}=piece,{x,z}=g.position
    list[id]={...piece,options:variants[id],g,x,z,angle0:g.rotation.y,up:view===8,bounds:[x-w/2,x+w/2,z-d/2,z+d/2]}
  })
+ // Place the initial arrangement before exporting or computing light.
+ const plan=Object.fromEntries(Object.values(list).map(o=>[o.id,initial(o,look)]))
+ for(const o of Object.values(list)){
+   const s=placement(o,list,plan)
+   o.g.position.set(s.x,s.y??o.y??0,s.z)
+   o.g.visible=s.visible
+ }
  district(flat)
  return {flat,upper,stairs,staticRects:[...walls,...corners,[-2.04,-1.903,-2,1.08]],list}
 }

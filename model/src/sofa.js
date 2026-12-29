@@ -120,9 +120,9 @@ function cushion(back, side, leather, welt) {
   const seam = w / 3
   const extra = [.002, .006, .013, .023, .037].map(d => w - d)
   extra.push(...[-.023, -.01, -.004, 0, .004, .01, .023].map(d => seam + d))
-  const xs = cuts(-w, w, 132, [...extra, ...extra.map(x => -x)])
+  const xs = cuts(-w, w, 194, [...extra, ...extra.map(x => -x)])
   const cross = .18
-  const angles = cuts(0, TAU, 66, back ? [-.088,-.038,-.014,0,.014,.038,.088].map(a => cross + a) : [])
+  const angles = cuts(0, TAU, 86, back ? [-.088,-.038,-.014,0,.014,.038,.088].map(a => cross + a) : [])
   const profile = (x, t) => {
     // Superellipse with plump facings and rounded corners.
     const p = back ? 4.1 : 3.5
@@ -148,7 +148,12 @@ function cushion(back, side, leather, welt) {
        Math.sin(186*dx-104*Math.abs(dy)+phase)
     const piping=back?0:gauss((z-.40)/.025)*clamp(2*y)
     const crease = back ? (.006*gather+.005*fan)*face : .004*gather+.0035*piping
-    const indent = groove + .012*seamY + .029*tuck - folds + crease
+    // Tension around stitched intersections: creases radiate from the seam
+    // then disappear into a smoother centre, never into the seat silhouette.
+    const pinch = back ? face*gauss((dx-.45*Math.abs(dy))/.082)*gauss(dy/.136) :
+      clamp(z)*gauss((dx-.03*y)/.071)*gauss((y+.1)/.69)
+    const puckers = .0042*pinch*Math.cos(242*u+phase+Math.sin(46*dx+side))*(1-end)
+    const indent = puckers + groove + .012*seamY + .029*tuck - folds + crease
     const tone = (1.02 - .68 * seamX) * (1 - .61 * seamY) * (1 - .52 * tuck) *
       (1 - .28 * gauss(edge / .045)) * (1 - .16 * broad)*(1-.34*piping)*(1+.034*Math.sin(14*x+3*y+side)+.027*Math.cos(33*x+9*y))
     if (back) {
@@ -162,7 +167,7 @@ function cushion(back, side, leather, welt) {
     return [x, yy, zz, tone * (.57 + .43 * clamp(2 * (z + .74))) * (.8 + .2 * clamp(y + 1))]
   }
   const mesh = skin(back ? '绗缝靠背' : '绗缝座垫', xs, angles, profile, leather, welt)
-  mesh.position.set(side * (w + .003), back ? .6362 : .3144, back ? -.308 : .1206)
+  mesh.position.set(side * (w + .003), back ? .6362 : .31456, back ? -.308 : .12025)
   return mesh
 }
 
@@ -173,8 +178,8 @@ function rolledArm(side, leather, welt) {
     [-.156,.609], [-.217,.564], [-.201,.528], [-.085,.503], [-.013,.497],
     [.015,.453], [.025,.372], [.026,.23], [.055,.202], [.093,.222], [.112,.298]
   ].map(([z, y]) => new THREE.Vector3(0, y, z)), true)
-  const xs = cuts(-.43, .43, 68, [-.428,-.424,-.417,-.407,.407,.417,.424,.428,-.006,0,.006])
-  const angles = range(41, j => j / 40 * TAU)
+  const xs = cuts(-.43, .43, 106, [-.428,-.424,-.417,-.407,.407,.417,.424,.428,-.006,0,.006])
+  const angles = range(69, j => j / 68 * TAU)
   const profile = (x,t) => {
     const { y, z } = curve.getPoint(t / TAU)
     const distance = .43 - Math.abs(x)

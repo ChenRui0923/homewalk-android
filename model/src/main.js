@@ -1,3 +1,4 @@
+import {illumination} from './time-of-day.js'
 import {editor} from './editor.js'
 import {touches} from './placement.js'
 import * as T from 'three'
@@ -17,12 +18,16 @@ function selectFrame(b){
  still.alt=b.textContent+' · 三维模型静态精渲'
  for(const item of frames)item.setAttribute('aria-pressed',item===b)
 }
+let night=location.hash==='#dusk'
+if(!night&&location.hash!=='#day'){
+ try{night=localStorage.getItem('homewalk-evening')==='1'}catch{}
+}
 function openGallery(spot,sofaView){
  if(!frames.length)return
  const linked={2:16,5:12,10:12}
  const match=linked[spot]??spot
  const front=sofaView&&frames.find(b=>b.dataset.frame==='sofa')
- selectFrame(front||frames.find(b=>+b.dataset.scene===match)||frames[0])
+ selectFrame(front||(night&&spot===0&&frames.find(b=>b.dataset.frame==='night'))||frames.find(b=>+b.dataset.scene===match)||frames[0])
  gallery.showModal()
  gallery.querySelector('[aria-pressed="true"]').scrollIntoView({block:"nearest",inline:"center"})
 }
@@ -53,11 +58,21 @@ function boot(){
  const sky=new T.DirectionalLight(0xf5f9ff,.28)
  sky.position.set(-1,3,-6)
  scene.add(hemi,sky)
- const {flat,staticRects,upper,list}=room(scene)
+ const {flat,staticRects,upper,list}=room(scene,'dusk')
  shade(flat)
+ const setLight=illumination(scene,flat,hemi,sky)
+ const lightSwitch=$('#twilight')
+ function switchTime(next){
+   night=next;setLight(night)
+   lightSwitch.setAttribute('aria-pressed',night)
+   lightSwitch.title=night?'切换白天':'切换夜景'
+   try{localStorage.setItem('homewalk-evening',night?'1':'0')}catch{}
+   dirty=true
+ }
+ lightSwitch.onclick=()=>switchTime(!night)
  // Keep the lights registered: switching a piece off only zeros its power,
  // so trying different combinations doesn't compile new shader variants.
- const lamps=[['floorLamp',1.317,.39,1.46],['lantern',.195,.068,.79],['fern',.20,.066,.72]].map(([id,h,power,range])=>{
+ const lamps=[['floorLamp',1.317,.39,1.46],['lantern',.195,.068,.79],['fern',.20,.066,.72],['opal',.202,.118,1.21],['tree',.478,.29,1.89]].map(([id,h,power,range])=>{
    const light=new T.PointLight(0xffc385,0,range,2)
    scene.add(light)
    return {id,piece:list[id].g,light,h,power}
@@ -81,7 +96,7 @@ function boot(){
  function legal(a,b,r=.173,all=rects){
   return walk(a,b,y,r,all,all===staticRects?upper:upperRects)
  }
- let spot=-1,sofaView=false
+ let spot=-1,sofaView=false,wideView=false
  function activeSpot(i=where(x,z,y,yaw)){
   if(i===spot)return
   spot=i
@@ -98,12 +113,13 @@ function boot(){
    }
  }
  function go(i){
-  sofaView=false
+  wideView=sofaView=false
   door.visible=i===reverse
   gate=0;door.rotation.y=0;action.hidden=!door.visible
   ;[x,z,yaw,pitch,y]=views[i];pace=0;phase=0;clearPosition();dirty=true;activeSpot(i)
  }
  function setMode(t){
+  if(t)wideView=false
   third=t;$('#first').setAttribute('aria-pressed',!t);$('#third').setAttribute('aria-pressed',t)
   dirty=true
  }
@@ -126,6 +142,11 @@ function boot(){
  }
  function restoreView(){
   const id=location.hash.slice(1)
+  if(!id||id==='dusk'||id==='day'){
+    if(id)switchTime(id==='dusk')
+    setMode(false);go(0);x=-1.60;z=2.35;clearPosition();yaw=-.736;pitch=-.103;wideView=true
+    return
+  }
   if(id==='sofa')return sofaFront()
   if(id==='tea'){
    const table=list.table.g
@@ -193,6 +214,7 @@ function boot(){
     dirty=true
   }
  })
+ if(!['#day','#dusk'].includes(location.hash))switchTime(night)
  restoreView()
  $('#first').onclick=()=>setMode(false);$('#third').onclick=()=>setMode(true)
  $('#reset').onclick=()=>go(0)
@@ -296,7 +318,7 @@ function boot(){
    const dv=1.45*dt/Math.max(1,Math.hypot(forward,right))
    const ox=x,oz=z,c=Math.cos(yaw),s=Math.sin(yaw)
    if(forward||right){
-     sofaView=false
+     wideView=sofaView=false
      const nx=x+dv*(right*c-forward*s),nz=z+dv*(-right*s-forward*c)
      if(legal(nx,z)){x=nx;y=stairHeight(x,z,y)}
      if(legal(x,nz)){z=nz;y=stairHeight(x,z,y)}
@@ -337,6 +359,12 @@ function boot(){
    }else{
     camera.position.set(x,y+1.48,z);camera.rotation.set(pitch,yaw,0)
     camera.fov=portrait?85:clamp(67-(camera.aspect-1.38)*14,52,76)
+    // Match the 17.7 mm study on landscape screens. Cap the vertical
+    // angle on phones to avoid stretching the walls above the viewer.
+    if(wideView){
+      camera.fov=clamp(360/PI*Math.atan((portrait?.89:18/17.7)/camera.aspect),54,122)
+      if(portrait)camera.rotation.y+=.047
+    }
     // Keep both side pieces in the sofa overview, even on tall phones.
     if(sofaView)camera.fov=Math.max(camera.fov,Math.min(122,360/PI*Math.atan(.805/camera.aspect)))
    }
@@ -359,8 +387,10 @@ function boot(){
    rooms3d['洗衣阳台'].visible=!above
    for(const {id,piece,light,h,power} of lamps){
      const modern=piece.children[1]?.visible
-     light.intensity=piece.visible&&!above&&(id!=='fern'||modern)?power:0
+     const enabled=piece.visible&&!above&&(id!=='fern'||modern)&&(id!=='tree'||(modern&&night))
+     light.intensity=enabled?power*(night?2.25:.7):0
      if(id==='floorLamp'&&modern)light.position.set(-.2,1.435,-.43).applyQuaternion(piece.quaternion).add(piece.position)
+     else if(id==='tree')light.position.set(.085,.685,.081).applyQuaternion(piece.quaternion).add(piece.position)
      else light.position.set(0,h,0).add(piece.position)
    }
    renderer.render(scene,camera);dirty=false
@@ -384,8 +414,9 @@ function boot(){
  requestAnimationFrame(tick)
 }
 if(frames.length){
- $('#cover').src=frames[0].dataset.file
- $('#cover').alt=frames[0].textContent+'静态精渲'
+ const cover=(night&&frames.find(b=>b.dataset.frame==='night'))||frames[0]
+ $('#cover').src=cover.dataset.file
+ $('#cover').alt=cover.textContent+'静态精渲'
 }else{
  for(const id of ['#showGallery','#cover','#peek'])$(id).style.display='none'
 }

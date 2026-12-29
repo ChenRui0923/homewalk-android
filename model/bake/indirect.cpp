@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <cstdint>
 #include <omp.h>
+#include <string>
 using namespace std;
 struct V{
  float x=0,y=0,z=0;
@@ -118,6 +119,21 @@ int main(int argc,char**argv){
   add(a,b);add(b,a);add(b,c);add(c,b);add(c,a);add(a,c);
  }
  fill();
+ // Static evening pass: fixed luminaires only. Movable lamps and the tree
+ // wash are evaluated live from their current positions in the editor.
+ const bool evening=argc>3&&string(argv[3])=="evening";
+ if(evening){
+   for(auto& l:lights){
+     if(l.color.x!=1)l.power*=.016f;
+     else if(l.limit>10)l.power=0;
+     else l.power*=1.25f;
+   }
+   ceiling(0,2.2,-.54,.69,.67,.69);
+   ceiling(-.64,2.467,-2.85,.18,.15,.53);
+   ceiling(.69,2.467,-2.85,.18,.15,.39);
+   for(float x:{-1.77f,1.77f})for(float z:{-.98f,1.125f,3.22f})ceiling(x,2.61,z,.08,2.1,.238,2.75);
+   ceiling(-.02,2.61,-1.82,3.51,.06,.30,2.6);
+ }
 
  printf("scene %d, %d nodes, %d faces %.1fs\n",n,v,f,omp_get_wtime()-start);fflush(stdout);
  #pragma omp parallel for schedule(dynamic,256)
@@ -250,6 +266,11 @@ int main(int argc,char**argv){
   auto pack=[](float x){return (unsigned char)(255.f*sqrtf(sat(x*.2f))+.5f);};
   out[i*4]=pack(c.x);out[i*4+1]=pack(c.y);out[i*4+2]=pack(c.z);out[i*4+3]=uint8_t(filtered[i]*255+.5f);
  }
- FILE*o=fopen("study/light.raw","wb");fwrite(out.data(),1,out.size(),o);fclose(o);
+ // Warm luminance fits in one byte per vertex. Both scenes use the same AO.
+ if(evening){
+   for(int i=0;i<v;i++)out[i]=out[4*i];
+   out.resize(v);
+ }
+ FILE*o=fopen(evening?"study/evening.raw":"study/light.raw","wb");fwrite(out.data(),1,out.size(),o);fclose(o);
  rtcReleaseScene(scene);rtcReleaseDevice(device);
 }

@@ -13,6 +13,7 @@ p.add_argument('--sizes',type=int,default=864)
 p.add_argument('--samples',type=int,default=8)
 p.add_argument('--exposure',type=float,default=-.345)
 p.add_argument('--views',default='living')
+p.add_argument('--night',action='store_true',help='Warm practical lights and blue hour exterior')
 p.add_argument('--save',action='store_true')
 p.add_argument('--tag',default='')
 p.add_argument('--tall-cart',action='store_true',help='Show the three-tier cane cart in place of the two-tier one')
@@ -34,18 +35,19 @@ sc.render.resolution_x=args.sizes;sc.render.resolution_y=round(args.sizes*2/3);s
 sc.render.image_settings.file_format='PNG';sc.render.image_settings.color_mode='RGB'
 sc.render.use_persistent_data=True
 sc.view_settings.view_transform='AgX';sc.view_settings.look='AgX - Medium High Contrast'
-sc.view_settings.exposure=args.exposure
+sc.view_settings.exposure=args.exposure+(.27 if args.night else 0)
 world=bpy.data.worlds.new('间接天光');world.use_nodes=True;sc.world=world
 world.node_tree.nodes.get('Background').inputs[0].default_value=(.78,.86,1,1)
-world.node_tree.nodes.get('Background').inputs[1].default_value=.36
+world.node_tree.nodes.get('Background').inputs[1].default_value=.025 if args.night else .21
 names={'quilt':'ticking.jpg','oak':'wood_floor_diff_2k.jpg','oakR':'wood_floor_rough_1k.jpg','oakN':'wood_floor_nor_gl_2k.jpg','veneer':'veneer.jpg','veneerN':'smoked_walnut_veneer_nor_gl_1k.jpg','hide':'brown_leather_nor_gl_1k.jpg','skyline':'sky.jpg','street':'road.jpg'}
 outside=('skyline','avenue','hills','facade','district','foliage','street')
 names.update({k:k+'.jpg' for k in outside[1:-1]})
 names['mist']='mist.jpg'
+names['city']='city.png'
 names['tide']='tide.jpg'
-patterns=('indigoFlax','flaxPile','flaxThrow','breccia','murano','madderWool','studies','cordWeave','cordWrap','thread','travertine','cane','pinePrint','stoneware','leafVeins','linenFold','washi','woolKilim','mossVelvet','tickingStripe','oatThrow')
+patterns=('milkOpal','oliveLeaf','oliveClay','oliveBark','ushak','marl','wineNap','ecruPin','indigoFlax','flaxPile','flaxThrow','breccia','murano','madderWool','studies','cordWeave','cordWrap','thread','travertine','cane','pinePrint','stoneware','leafVeins','linenFold','washi','woolKilim','mossVelvet','tickingStripe','oatThrow')
 def image(k):
-    path=base/(k+'.png') if k in patterns else root/'src/maps'/names[k]
+    path=base/(k+'.png') if k in patterns or k in ('city','roadGlow') else root/'src/maps'/names[k]
     im=bpy.data.images.load(str(path),check_existing=True)
     if k.endswith(('N','R')) or k=='hide' or k in patterns:im.colorspace_settings.name='Non-Color'
     return im
@@ -85,9 +87,18 @@ def material(r,role):
                 link(scale.outputs[0],blend.inputs[0]);link(outcolor,blend.inputs[1])
                 blend.inputs[2].default_value=(.48,.57,.65,1)
                 outcolor=blend.outputs[0]
-            link(outcolor,n.inputs[0]);n.inputs[1].default_value=col[0]*1.75
+            if args.night:
+                # Twilight tint is applied to the outside alone. The residential
+                # windows sit on the actual building UVs and retain parallax.
+                tint=node('MixRGB',-50,280);tint.blend_type='MULTIPLY'
+                tint.inputs[0].default_value=1;tint.inputs[2].default_value=(.011,.024,.052,1)
+                link(outcolor,tint.inputs[1]);outcolor=tint.outputs[0]
+                if t in ('facade','avenue'):
+                    add=node('MixRGB',90,460);add.blend_type='ADD';add.inputs[0].default_value=1
+                    link(outcolor,add.inputs[1]);link(texture('city' if t=='facade' else 'roadGlow',620),add.inputs[2]);outcolor=add.outputs[0]
+            link(outcolor,n.inputs[0]);n.inputs[1].default_value=col[0]*(1 if args.night else 1.37)
         else:
-            n.inputs[0].default_value=(1,.787,.54,1);n.inputs[1].default_value=8.0 if col[0]>.9 else 1
+            n.inputs[0].default_value=(1,.56,.247,1);n.inputs[1].default_value=(10 if args.night else 4.5) if col[0]>.9 else 1
             if col[0]<.9:n.inputs[0].default_value=(*col,1)
         if t in ('avenue','skyline'):
             xy=node('SeparateXYZ',-760,0);link(node('TexCoord',-1050,-170).outputs['UV'],xy.inputs[0])
@@ -126,16 +137,20 @@ def material(r,role):
         f=node('MixRGB',-490,300);f.blend_type='MULTIPLY';f.inputs[0].default_value=1
         link(grain,f.inputs[1]);f.inputs[2].default_value=(*col,1)
         link(f.outputs[0],s['Base Color'])
-        if t not in ('travertine','pinePrint','breccia','murano','studies'):
+        if t not in ('travertine','pinePrint','breccia','murano','studies','milkOpal'):
             b=node('Bump',-365,0);b.inputs['Strength'].default_value=.38
-            b.inputs['Distance'].default_value=.0005 if t in ('thread','flaxPile','flaxThrow','indigoFlax') else .0022
+            b.inputs['Distance'].default_value=.0004 if t=='oliveLeaf' else .0005 if t in ('marl','ecruPin','wineNap','thread','flaxPile','flaxThrow','indigoFlax') else .0022
             link(grain,b.inputs['Height']);link(b.outputs[0],s['Normal'])
+    if t in ('ecruPin','wineNap','marl','ushak','mossVelvet'):
+        s['Sheen Weight'].default_value=.19
+        s['Sheen Roughness'].default_value=.58
     if 'emission' in r:
         e=node('MixRGB',-420,-380);e.blend_type='MULTIPLY';e.inputs[0].default_value=1
         e.inputs[1].default_value=(*r['emission'],1)
         if t in patterns:link(grain,e.inputs[2])
         else:e.inputs[2].default_value=(1,1,1,1)
-        link(e.outputs[0],s['Emission Color']);s['Emission Strength'].default_value=3.6
+        link(e.outputs[0],s['Emission Color']);s['Emission Strength'].default_value=(3.2 if args.night else .92)
+        if r.get('finish')=='盆内洗树灯' and not args.night:s['Emission Strength'].default_value=.06
     if role=='橄榄绿油蜡皮':
         normal('hide',.18)
         s['Coat Weight'].default_value=.29;s['Coat Roughness'].default_value=.16
@@ -205,11 +220,11 @@ def material(r,role):
     elif role in ('玻璃','烟色玻璃'):
         glass=node('BsdfTransparent',50,555)
         glass.inputs[0].default_value=(.94,.977,.96,1) if role=='玻璃' else (.98,.84,.68,1)
-        q=mix(shader.outputs[0],glass.outputs[0],.88 if role=='玻璃' else .30)
+        q=mix(shader.outputs[0],glass.outputs[0],.88 if role=='玻璃' else .66)
     else:q=shader.outputs[0]
     link(q,output.inputs[0]);return mat
 def region(r,mid):
-    if r['kind'] in (6,10):return '茗木 · '+r['piece']
+    if r['kind'] in (6,10):return '暮林 · '+r['piece']
     if r['kind']==1:return '活动家具 · 皮沙发'
     if r['kind'] in (2,4,5):return '活动家具 · '+r.get('piece','窗边')
     if mid[1]>2.84 and mid[2]<1.08:return '二层 · 主卧'
@@ -237,7 +252,7 @@ with (base/'blender.bin').open('rb') as f:
     elif r['opacity']<1:
         if r['opacity']==.813:role='压花玻璃'
         elif r['opacity']==.8:role='绿玻璃'
-        elif r['opacity']==.54:role='烟色玻璃'
+        elif r['opacity'] in (.52,.54):role='烟色玻璃'
         elif r['opacity']>=.58:role='纱帘'
         elif r['opacity']==.44:role='烟色玻璃'
         else:role='玻璃'
@@ -264,7 +279,7 @@ with (base/'blender.bin').open('rb') as f:
     mesh.polygons.foreach_set('use_smooth',np.ones(nf,np.bool_))
     mesh.normals_split_custom_set_from_vertices(normals)
     ob=bpy.data.objects.new(name,mesh);ob.location=center
-    if args.tall_cart and r.get('piece')=='边柜蕨植':ob.location.z+=.281
+    if args.tall_cart and r.get('piece')=='玻璃杯与杯垫':ob.location.z+=.396
     if r['name']=='主卧房门':
         place(ob,'二层 · 卧室门扇')
         ob.hide_render=ob.hide_viewport=True;door_parts.append(ob)
@@ -284,17 +299,43 @@ def orient(ob,from_xyz,to_xyz):
     ob.location=v(*from_xyz);ob.rotation_euler=(v(*to_xyz)-ob.location).to_track_quat('-Z','Y').to_euler()
 def area(name,pos,target,width,height,power,col=(.814,.918,1)):
     lamp=bpy.data.lights.new(name,'AREA');lamp.shape='RECTANGLE';lamp.size=width;lamp.size_y=height
+    if args.night and name in ('南窗','洗衣区','厨房窗外日光','吧台窗','灶台窗','主卧景观窗','一层卧室窗','公卫右侧小窗','主卫采光','书桌窄窗'):
+        power*=.022 if name!='厨房窗外日光' else 0
+        col=(.27,.47,1)
     lamp.energy=power;lamp.color=col
-    o=bpy.data.objects.new(name,lamp);place(o,'照明');orient(o,pos,target);o.visible_glossy=name=='南窗';lamp.specular_factor=.82 if name=='南窗' else 0
-warm=(1,.802,.635)
-area('南窗',(-.04,1.39,-3.977),(-.04,1.13,-1),2.76,2.12,313)
+    o=bpy.data.objects.new(name,lamp);place(o,'照明');orient(o,pos,target);o.visible_glossy=name in ('南窗','吊灯漫反射','茶桌灯','阅读灯','南窗斜阳');lamp.specular_factor=.71 if name in ('南窗','吊灯漫反射','茶桌灯','阅读灯','南窗斜阳') else 0
+def bulb(name,pos,power,radius,col=(1,.54,.232)):
+    lamp=bpy.data.lights.new(name,'POINT')
+    lamp.energy=power;lamp.color=col;lamp.shadow_soft_size=radius
+    obj=bpy.data.objects.new(name,lamp);obj.location=v(*pos);place(obj,'照明')
+warm=(1,.595,.316) if args.night else (1,.802,.635)
+# Light outside the diffuser, split by shade opening to prevent a glowing
+# ring on the wood. A second source under the foliage casts branch shadows.
+power=1.65 if args.night else .58
+bulb('褶罩下口',(1.718,1.265,-1.89),4.1*power,.126)
+bulb('褶罩上口',(1.718,1.652,-1.89),2.5*power,.095)
+bulb('柜灯反照',(1.855,.688,1.529),2.3*power,.11)
+bulb('乳玻璃下口',(1.66,.646,1.567),1.2*power,.089)
+if args.night:
+    area('树下灯',(-1.32,.461,-1.60),(-1.225,1.45,-1.648),.105,.1,4.65,(1,.57,.20))
+    area('叶影',(-.727,1.226,-1.013),(-1.34,1.705,-1.60),.31,.29,8.2,(1,.72,.41))
+    area('茶区回光',(-.55,1.97,-2.067),(.325,.86,-2.85),.82,.38,6.35,warm)
+    area('阅读灯',(1.47,1.44,-1.737),(1.48,.79,-.501),.34,.29,5.1,warm)
+    area('柜面漫反射',(1.53,.825,1.528),(1.37,.74,.96),.24,.19,1.76,warm)
+    area('茶桌灯',(.62,2.48,-2.77),(.4,.785,-3.09),.32,.24,6,warm)
+    area('茶桌上方',(-.64,2.487,-2.85),(.19,.744,-2.926),.126,.126,4.0,warm)
+    area('吊灯漫反射',(0,2.253,-.54),(1.47,.73,-.48),.82,.73,15.5,warm)
+else:
+    # Late afternoon sun, projected through the actual balcony and window.
+    area('南窗斜阳',(-3.76,3.976,-9.27),(1.31,.56,-.53),.44,.44,2180,(1,.75,.473))
+area('南窗',(-.04,1.39,-3.977),(-.04,1.13,-1),2.76,2.12,145)
 area('洗衣区',(-3.67,1.32,-4.08),(-3.67,1.14,-2),2.95,2.15,226)
 area('灶台窗',(1.635,1.63,8.14),(1.635,1.12,5),.98,1.30,138)
 area('吧台窗',(-.4875,1.54,8.59),(-.4875,1.18,5),1.31,1.48,207)
 # 窄角度日光从窗外射入，窗间墙与窗扇决定光斑的落点。
 area('厨房窗外日光',(3.94,5.594,14.38),(-1.36,1.01,7.30),.19,.19,1630,(1,.837,.664))
-area('吊顶反射',(0,2.49,.43),(0,.06,.44),2.5,4.3,23,warm)
-area('餐厅反射',(0,2.28,3.92),(0,.06,3.93),3.33,1.61,27,warm)
+area('吊顶反射',(0,2.49,.43),(0,.06,.44),2.5,4.3,15 if args.night else 13,warm)
+area('餐厅反射',(0,2.28,3.92),(0,.06,3.93),3.33,1.61,11 if args.night else 23,warm)
 area('主卧景观窗',(-4.13,4.19,-4.88),(-4.13,4.12,-2),2.63,2.16,265)
 area('一层卧室窗',(-4.22,1.46,9.15),(-4.22,1.13,6),2.21,1.57,204)
 for x,y,z,powr in [(-4.03,2.36,-.55,26),(-4.1,2.34,6.1,25),(-4.1,5.31,-1.28,33),(-3.2,5.40,2.7,62),(-4.95,2.44,1.86,10),(-5.08,2.44,3.11,14),(-5.105,5.276,2.51,16),(3.08,2.29,4.46,13)]:
@@ -308,13 +349,16 @@ area('主卫采光',(-6.12,4.504,2.643),(-4.68,4.43,2.643),.43,.973,38)
 area('梯厅筒灯反射',(-4.16,5.26,.42),(-4.16,4.23,.43),.76,.5,10,warm)
 area('书桌窄窗',(-6.05,1.58,5.20),(-5.15,1.47,5.20),.44,1.22,14)
 positions={
- 'living':((-1.306,1.38,2.044),(.777,.978,-.563),20.3),
+ 'living':((-1.60,1.23,2.35),(.844,1.075,-.345),17.7),
+ 'cabinet':((.29,.935,2.22),(1.743,.451,1.686),34.7),
+ 'olive':((-.029,1.445,-.81),(-1.287,1.338,-1.66),45),
+ 'hide':((.053,1.07,-1.698),(1.422,.634,-.556),45),
  'kitchen':((-.84,1.414,.42),(.235,.748,3.643),21.6),
  'table':((-1.232,1.315,-2.48),(.272,.866,-2.975),25.8),
  'tea':((-.744,1.195,-2.479),(.234,.785,-2.894),31.7),
  'sink':((1.193,1.49,5.325),(2.047,1.022,7.514),18.8),
- 'sofa':((-1.745,1.17,.055),(1.28,.750,-.17),22.6),
- 'cabinet':((-.27,.857,-1.24),(1.27,.503,-1.603),29.4),
+ 'sofa':((-1.745,1.17,.055),(1.28,.872,.04),21.9),
+ 'drum':((-.27,.857,-1.24),(1.27,.503,-1.603),29.4),
  'side':((-.73,1.042,.258),(1.265,.878,1.039),25.5),
  'media':((.848,1.201,.50),(-1.29,.84,-.456),18.3),
  'wc':((-4.45,1.54,2.482),(-5.77,1.358,3.19),15.4),

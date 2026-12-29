@@ -17,7 +17,8 @@ with zipfile.ZipFile(sys.argv[1]) as apk:
         assert content==gzip.decompress((assets/(page+'.gz')).read_bytes())
         assert b'type="password"' not in content
         if page=='index.html':
-            assert content.count(b'data-file="data:image')==15
+            expected=18 if b'id="twilight"' in content else 15
+            assert content.count(b'data-file="data:image')==expected
             assert content.count(b'data-view="')>=18
             for item in (b'/compare.html', b'id="help"', b'id="signout"', b'id="comparison"'):
                 assert item in content, item

@@ -1,6 +1,7 @@
 import fs from 'node:fs'
 import * as T from 'three'
 import {createCanvas} from '@napi-rs/canvas'
+import {streetLights,city} from '../src/city.js'
 import {prepare} from '../src/surfaces.js'
 import {addLandingDoor} from '../src/bedrooms.js'
 import {materials} from '../src/assets.js'
@@ -8,7 +9,7 @@ import {edition,design} from '../src/schemes.js'
 import {room} from '../src/room.js'
 global.document={createElement:tag=>createCanvas(1,1)}
 fs.mkdirSync('study',{recursive:true})
-const scene=new T.Scene(),house=room(scene)
+const scene=new T.Scene(),house=room(scene,'dusk')
 const all=prepare(house.flat)
 let nodes=0,indices=0,meshes=[],chunks=[],lights=[]
 const generated=new Set()
@@ -36,7 +37,7 @@ function save(o,trace){
   else if(c.userData.piece?.decor)kind=c.visible?6:10
   else if(Object.values(house.list).some(k=>k.g===c))kind=2
  }
- if(spare)kind=6+spare
+ if(spare)kind=6+Math.min(spare,3)
  const vertices=new Float32Array(count*8)
  for(let i=0;i<count;i++){
   v.fromBufferAttribute(p,i).applyMatrix4(o.matrixWorld).toArray(vertices,i*8)
@@ -53,7 +54,7 @@ function save(o,trace){
   if(m.emissive?.getHex())data.emission=m.emissive.toArray().map(v=>v*m.emissiveIntensity)
   for(let c=o;c;c=c.parent)if(c.userData.piece){
    const id=c.userData.piece.id
-   data.piece=design(house.list[id],{edition:spare?spare-1:edition(id,'tea')}).name
+   data.piece=design(house.list[id],{edition:spare?spare-1:edition(id,'dusk')}).name
   }
  }
  if(trace){
@@ -69,6 +70,8 @@ function save(o,trace){
 const out=process.env.RENDER&&fs.openSync('study/blender.bin','w')
 for(const o of all)save(o,true)
 if(out){
+ fs.writeFileSync('study/city.png',city().image.toBuffer('image/png'))
+ fs.writeFileSync('study/roadGlow.png',streetLights().image.toBuffer('image/png'))
  house.flat.traverse(o=>{if(o.isMesh&&(!o.material.isMeshStandardMaterial||o.material.transparent))save(o,false)})
  const gate=new T.Group()
  addLandingDoor(gate,materials())

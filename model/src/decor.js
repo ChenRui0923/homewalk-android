@@ -1,6 +1,9 @@
+import {createOliveTree} from './olive-tree.js'
+import {createLowboard,createGlowLamp,createBookStack,createWineTable,createWater} from './dusk.js'
+import {createSandRug,createCream,createVelvet,createFringedThrow} from './heirloom.js'
 import {createRunner} from './runner.js'
 import {createTeaSet,createTeaTools,createTeaPlate} from './teaware.js'
-import {edition,visibleIn} from './schemes.js'
+import {edition,visibleIn,restyle} from './schemes.js'
 import {createPrint} from './print.js'
 import {createTree,createFern,createBranches} from './botany.js'
 import {createOlive,createStripe,createThrow,createRug} from './textiles.js'
@@ -12,16 +15,28 @@ import {createCarpet} from './carpet.js'
 import {gallery,coffee,citrus,folio} from './gallery.js'
 
 // Interchangeable designs share a placement, including the user’s saved edits.
+function slender(){
+ const lamp=createFloorLamp()
+ lamp.scale.set(.79,1.045,.79)
+ return lamp
+}
 export const variants={
- cart2:[{name:'胡桃卷门柜',make:createCabinet,size:'30 × 40 × 57.5 cm'}],
- tray:[{name:'酒红石边几',make:createSideTable,size:'直径 40 × 高 50 cm'}],
+ tree:[{name:'粗陶橄榄树',make:createOliveTree,size:'盆径 39 · 高约 202 cm'}],
+ cart2:[{name:'胡桃卷门柜',make:createCabinet,size:'30 × 40 × 57.5 cm'},
+   {name:'酒红鼓形几',make:createWineTable,size:'直径 30 × 高 46 cm',w:.30,d:.30,round:true}],
+ tray:[{name:'酒红石边几',make:createSideTable,size:'直径 40 × 高 50 cm'},
+   {name:'胡桃双门矮柜',make:createLowboard,angle:-90,size:'78 × 37.5 × 47 cm',w:.375,d:.78,round:false,x:1.755,z:1.78}],
  rug:[{name:'靛蓝花毯',make:createCarpet,size:'200 × 290 cm'},
-      {name:'原麻色素毯',make:()=>createRug(true),size:'200 × 290 cm'}],
+      {name:'原麻色素毯',make:()=>createRug(true),size:'200 × 290 cm'},
+   {name:'砂岩旧纹毯',make:createSandRug,size:'200 × 290 cm'}],
  print:[{name:'潮汐画组',make:gallery,size:'约 172 × 86 cm'},
         {name:'松汀水墨',make:()=>createPrint(true),size:'164 × 77.6 cm'}],
- floorLamp:[{name:'弧臂落地灯',make:createArc,size:'罩径 44 · 高 179 cm',angle:-90}],
- fern:[{name:'琥珀蘑菇灯',make:createMushroom,size:'直径 27 × 高 32 cm'}],
- throw:[{name:'本白搭毯',make:()=>createThrow(true),size:'约 58 × 86 cm'}]
+ floorLamp:[{name:'弧臂落地灯',make:createArc,size:'罩径 44 · 高 179 cm',angle:-90},
+   {name:'细杆褶罩灯',make:slender,size:'罩径 38 · 高 163 cm',w:.38,d:.38,x:1.718,z:-1.89}],
+ fern:[{name:'琥珀蘑菇灯',make:createMushroom,size:'直径 27 × 高 32 cm'},
+   {name:'玻璃杯与杯垫',make:createWater,size:'约 11 cm 高'}],
+ throw:[{name:'本白搭毯',make:()=>createThrow(true),size:'约 58 × 86 cm'},
+   {name:'粗织流苏搭毯',make:createFringedThrow,size:'约 63 × 86 cm'}]
 }
 
 // Local X follows the long edge from the window to the room. Coordinates
@@ -43,6 +58,10 @@ function indigo(){
 // Default world placements in metres. Objects supported by furniture use
 // the same anchor in both A/B layouts, even during an uncommitted drag.
 export const decor=[
+ {id:'opal',name:'乳白蘑菇灯',make:createGlowLamp,x:1.763,z:1.567,y:.47,angle:-90,w:.26,d:.26,size:'直径 26 × 高 32 cm',host:'tray',board:true,dusk:true,contact:.18},
+ {id:'volumes',name:'布面书与铜碟',make:createBookStack,x:1.748,z:1.909,y:.47,angle:-90,w:.18,d:.26,size:'26 × 18 cm',host:'tray',board:true,dusk:true,contact:.29},
+ {id:'cream',name:'细条纹靠枕',make:createCream,x:1.40,y:.438,z:-.677,angle:-82,w:.25,d:.45,host:'sofa',size:'44 × 44 cm',dusk:true},
+ {id:'wine',name:'酒红丝绒腰枕',make:createVelvet,x:1.22,y:.439,z:-.51,angle:-88,w:.17,d:.425,host:'sofa',size:'42 × 24 cm',dusk:true},
  tea('runner','青黛花草桌旗',createRunner,0,0,1.2,.285,'140 × 28.5 cm'),
  tea('teaset','白瓷壶与茶盘',createTeaSet,.206,.004,.365,.196,'茶盘约 36.5 × 19.6 cm',.218),
  tea('teaTools','青瓷茶道筒',createTeaTools,-.315,-.01,.09,.09,'直径约 7.6 cm',.108),
@@ -68,17 +87,22 @@ export const decor=[
 export function anchor(item,plan){
  return item.host==='cart2'&&!plan.cart2.visible&&plan.cart3.visible?'cart3':item.host
 }
+export function supported(item,plan){
+ if(!item.host)return true
+ const host=plan[anchor(item,plan)]
+ return host.visible&&(item.host!=='tray'||!!item.board===(host.edition===2))
+}
 export function placement(item,list,plan){
  const state=plan[item.id]
  if(!item.host)return state
- const id=anchor(item,plan),host=plan[id],base=list[id]
+ const id=anchor(item,plan),host=plan[id],base=item.board?variants.tray[1]:list[id]
  const a=host.angle*Math.PI/180,c=Math.cos(a),s=Math.sin(a)
  const dx=item.x-base.x,dz=item.z-base.z
  return {
-  ...state,visible:host.visible&&state.visible,angle:host.angle,
+  ...state,visible:supported(item,plan)&&state.visible,angle:host.angle,
   x:host.x+c*dx+s*dz,z:host.z-s*dx+c*dz,
   y:id==='table'&&item.tea?.745+(item.id!=='runner'&&plan.runner.visible?.003:0):
-    id==='cart3'?.856:id==='cart2'?(host.edition?.575:.559):id==='tray'?(host.edition?.5:.488):item.y
+    id==='cart3'?.856:id==='cart2'?[.559,.575,.46][host.edition]:id==='tray'?(item.board?.47:host.edition?.5:.488):item.y
  }
 }
 
@@ -88,8 +112,7 @@ export function scheme(plan,list,look,blocked){
  const next={...plan},skipped=[]
  for(const o of Object.values(list)){
   if(!o.options&&!o.decor)continue
-  const s={...plan[o.id]}
-  if(o.options)s.edition=edition(o.id,look)
+  const s=o.options?restyle(o,plan[o.id],edition(o.id,look)):{...plan[o.id]}
   if(o.decor)s.visible=visibleIn(o,look)
   next[o.id]=s
  }
@@ -98,7 +121,16 @@ export function scheme(plan,list,look,blocked){
    const error=blocked(o,s,p)
    if(error)skipped.push(o.name)
    return error
- },()=>{})
+ },()=>{
+   // Check the cabinet's wider body as well as the lamp on the other
+   // side. A custom dining chair can prevent this particular upgrade.
+   for(const id of ['tray','cart2']){
+     if(blocked(list[id],next[id],next)){
+       next[id]={...plan[id]}
+       skipped.push(list[id].name)
+     }
+   }
+ })
  return {next,skipped}
 }
 

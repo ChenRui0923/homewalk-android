@@ -23,8 +23,9 @@ export function upgradeLounge(plan,previous,list,blocked){
   if(!fits(sofa))return
   const angle=sofa.angle*Math.PI/180,c=Math.cos(angle),s=Math.sin(angle)
   for(const id of additions){
-    const side=list[id],dx=side.x-list.sofa.x,dz=side.z-list.sofa.z
-    const state=plan[id]
+    // Use the selected edition's initial position. A lowboard is deeper
+    // into the corner than the original round end table.
+    const side=list[id],state=plan[id],dx=state.x-list.sofa.x,dz=state.z-list.sofa.z
     Object.assign(state,{
       x:sofa.x+c*dx+s*dz,z:sofa.z-s*dx+c*dz,angle:sofa.angle,
       visible:sofa.visible&&!side.hidden
