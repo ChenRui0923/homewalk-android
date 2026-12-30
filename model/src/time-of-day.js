@@ -1,3 +1,4 @@
+import {daylight} from './window-light.js'
 import * as T from 'three'
 import {city,streetLights} from './city.js'
 
@@ -12,6 +13,7 @@ export function dualLight(material){
  material.customProgramCacheKey=()=>key+'-evening'
  material.onBeforeCompile=function(shader,renderer){
   build.call(this,shader,renderer)
+  daylight(shader)
   shader.uniforms.atDusk=dusk
   shader.vertexShader='attribute vec3 warmColor; uniform float atDusk;\n'+shader.vertexShader.replace(
     '#include <color_vertex>','#include <color_vertex>\nvColor.rgb=mix(vColor.rgb,1.35*warmColor,atDusk);')
@@ -43,6 +45,12 @@ function skyline(flat){
 }
 export function illumination(scene,flat,hemi,sky){
  skyline(flat)
+ // A single wide lobe for the six bulbs, aimed just below the glass.
+ // Keeping its cone below the ceiling also leaves upstairs unaffected.
+ const pendant=new T.SpotLight(0xffc690,0,3.25,1.20,.80,2)
+ pendant.position.set(0,2.24,-.54)
+ pendant.target.position.set(.12,0,-.52)
+ scene.add(pendant,pendant.target)
  const curtains=new Set(),glass=new Map(),strips=new Map(),amber=new Set()
  flat.traverse(o=>{
    if(!o.isMesh)return
@@ -55,17 +63,18 @@ export function illumination(scene,flat,hemi,sky){
  })
  return night=>{
    dusk.value=night?1:0
-   hemi.intensity=night?2.22:2.54
-   hemi.color.setHex(night?0xffead1:0xfffaff)
-   sky.intensity=night?.037:.28
+   pendant.intensity=night?1.52:0
+   hemi.intensity=night?2.26:2.34
+   hemi.color.setHex(night?0xffe3c9:0xfffaff)
+   sky.intensity=night?.037:.19
    scene.environmentIntensity=night?.11:.276
    scene.background.setHex(night?0x121f36:0xe9e7e1)
    for(const m of amber){
-     m.opacity=night?.275:.48
-     m.emissive.setHex(night?0x6e3517:0)
+     m.opacity=night?.25:.425
+     m.emissive.setHex(night?0xcd722a:0)
    }
    for(const m of curtains)m.color.setHex(night?0x82726c:0xfffef9)
    for(const [m,c] of strips)night?m.color.setHex(0xffc587):m.color.copy(c)
-   for(const [m,k] of glass)m.emissiveIntensity=k*(night?1.53:m.name==='盆内洗树灯'?.04:.67)
+   for(const [m,k] of glass)m.emissiveIntensity=k*(m.name==='琥珀灯芯'?(night?3.8:.26):night?1.38:m.name==='盆内洗树灯'?.04:.62)
  }
 }

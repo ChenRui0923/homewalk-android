@@ -1,5 +1,5 @@
 import * as T from 'three'
-import {createOlive,createStripe,createThrow} from './textiles.js'
+import {createOlive,createStripe,cloth} from './textiles.js'
 
 const {sin,cos,abs,round,PI,min,max}=Math
 const tau=2*PI,cache=new Map()
@@ -110,7 +110,7 @@ function wool(){
     const warp=Array.from({length:w},rng)
     const bend=warp.map((v,i)=>1.27*sin(.029*i)+.55*sin(.091*i)+v)
     const weave=Array.from({length:w+h},(_,i)=>sin(i*.029)+.4*cos(.124*i)+.19*sin(.57*i))
-    const dye=[198,171,137],umber=[96,99,94]
+    const dye=[177,146,112],umber=[156,142,115]
     let lot=0
     for(let j=0;j<h;j++){
       if(rng()>.45)lot=.091*rng()
@@ -120,9 +120,13 @@ function wool(){
         const d=weave[i+j],e=weave[w-i+j],k=4*(i+j*w)
         const x=min(w-1,max(0,round(i+shift+.55*e+1.47*rng())))
         const y=min(h-1,max(0,round(j+bend[i]+.46*d+1.83*rng())))
-        const wear=max(0,.87+.18*d+.12*e+.36*rng()-(rng()>.415?.44:0))
+        const wear=min(1.24,max(.17,.958+.14*d+.13*e+.32*rng()-(rng()>.415?.44:0)))
         const stain=wear*raw[(x+w*y)*4]/255
-        const value=1+row+.14*warp[i]+.42*rng()+.071*((i+j)%2?1:-1)+.026*d+.023*e
+        // Short tufts catch light in small clumps while the tightly
+        // overcast selvage is combed flat against the floor.
+        const edge=min(i,w-1-i,j,h-1-j)
+        const nap=.056*weave[(i>>2)+(j>>2)*3] + .034*weave[(i>>1)+(j>>2)*2]
+        const value=(edge<4?.67+.21*((i+j)%2):1)+nap+row+.14*warp[i]+.39*rng()+.068*((i+j)%2?1:-1)+.019*d+.018*e
         for(let n=0;n<3;n++)out[k+n]=(dye[n]-stain*umber[n])*value
         out[k+3]=255
       }
@@ -143,7 +147,7 @@ export function createSandRug(){
       z*(.9995+.0005*sin(15*x+3*z)))
   }
   g.computeVertexNormals()
-  const body=new T.Mesh(g,new T.MeshStandardMaterial({name:'洗褪花蔓短绒',map:wool(),roughness:.94}))
+  const body=new T.Mesh(g,new T.MeshStandardMaterial({name:'洗褪花蔓短绒',map:wool(),bumpMap:wool(),bumpScale:.0016,roughness:.92}))
   body.name='手结羊毛毯'
   body.userData.floorCovering=true
   body.castShadow=body.receiveShadow=true
@@ -161,13 +165,15 @@ function weave(name,w,h){
         let value=.811+weft+.134*warp[i]+.268*rng()+.07*((j+i)%2?1:-1)
         if(name==='ecruPin'){
           const t=abs(((u+.0015*sin(v*15)+.001*rng())*12+.5)%1-.5)
-          value*=t<.018?.38:t>.054&&t<.078?.68:1
+          value*=t<.028?.22:t>.052&&t<.085?.54:1
         }else if(name==='wineNap'){
           value+=.055*cos(u*8+v*5)+.067*sin(u*26+sin(v*10))+.03*sin(63*v+22*u)
         }else{
-          const rib=u*39+.77*abs(sin(tau*v*18))+.07*sin(12*v)
+          const rib=u*41+.33*abs(sin(tau*v*22))+.033*sin(12*v)
           value*=1+.146*cos(tau*rib)+.086*sin(tau*(rib*3+.03*rng()))
-          if(v>.968)value*=.9
+          const edge=min(u,1-u)
+          if(edge<.012||v>.974)value*=.75+.135*sin(672*v+3*u)
+          if(.935<v&&v<.965)value*=.88+.09*cos(tau*u*44)
         }
         data[k]=data[k+1]=data[k+2]=value*255
         data[k+3]=255
@@ -180,38 +186,114 @@ function dress(g,name,map,shade,trim,roughness){
   g.name=name
   const [face,seam]=g.children
   face.name=face.material.name=name
-  face.material.map=map
+  face.material.map=face.material.bumpMap=map
+  face.material.bumpScale=.00043
   face.material.color.setHex(shade)
   face.material.roughness=roughness
   seam.material.color.setHex(trim)
   return g
 }
 export function createCream(){
-  const g=dress(createOlive(),'本白细条亚麻靠枕',weave('ecruPin',448,448),0xffecce,0xd1b794,.86)
-  g.scale.set(.956,.985,.87)
+  const g=dress(createOlive(1),'本白细条亚麻靠枕',weave('ecruPin',448,448),0xffedd3,0xbaa27e,.86)
+  g.scale.set(.949,.914,.87)
   return g
 }
 export function createVelvet(){
-  const g=dress(createStripe(),'石榴红丝绒腰枕',weave('wineNap',384,224),0x831e19,0x5e1919,.72)
-  g.scale.set(.889,.824,.86)
+  const g=dress(createStripe(),'石榴红丝绒腰枕',weave('wineNap',384,224),0x781c22,0x55191b,.72)
+  g.scale.set(.889,.785,.86)
   return g
 }
+const bell=x=>Math.exp(-x*x)
+const ramp=x=>{const f=min(1,max(0,x));return f*f*(3-2*f)}
+// Fit the underside to the seat's superelliptical section. The first part
+// still rests on the leather. The rest hangs freely from the widest point.
+function drape(x,t){
+  const local=.162+x
+  const groove=.008*bell((abs(local)-.1983)/.079)-.004*cos(3*PI*local/.595)
+  const s=sin(t),c=cos(t),k=(abs(s)**3.5+abs(c)**3.5)**(-1/3.5)
+  const sag=.013*bell(local/.41)*bell((c*k+.1)/.57)
+  return [
+    .31456+s*k*(.131-.69*groove)+.012*c*k-sag,
+    .12025+c*k*(.371-groove)
+  ]
+}
+
 export function createFringedThrow(){
-  const g=dress(createThrow(true),'燕麦绞花披毯',weave('marl',384,640),0xeedbbe,0xdbc7a8,.91)
-  // Gathered selvedges, slightly askew. The same warp reaches the fringe
-  // so its attachment stays closed as folds curl around the cushion edge.
-  for(const o of g.children){
-    const p=o.geometry.attributes.position
-    for(let i=0;i<p.count;i++){
-      const x=p.getX(i),y=p.getY(i),z=p.getZ(i)
-      const drop=min(1,max(0,(.438-y)/.12))
-      const s=64*x+3.2*z+1.3*sin(9*x+3*y)
-      const ridge=.009+.008*sin(s)+.003*cos(2*s)
-      p.setXYZ(i,x*1.072+.037*(z-.21)+.012*cos(9*y+2*z),
-        y+ridge*(1-drop)+drop*(.029+.018*sin(11*x)+.039*x),
-        z+ridge*drop+.024*x)
+  const root=new T.Group()
+  root.name='燕麦绞花披毯'
+  const blanket=cloth(),fringe=cloth()
+  // Centre, lateral drift, radius and height of individual gathers.
+  // Long folds part at the front lip. Smaller folds die within the seat.
+  const gathers=[
+    [.065,.043,.05,.022], [.193,.048,.097,.033], [.358,-.018,.046,.017],
+    [.557,-.047,.087,.036], [.681,-.022,.042,.014], [.824,.035,.078,.027],
+    [.976,-.006,.042,.016]
+  ]
+  const angles=[2.085,2,1.8,1.57,1.34,1.09,.86,.65,.44,.23,0]
+  const path=new T.CatmullRomCurve3(angles.map(t=>new T.Vector3(0,...drape(0,t))))
+  // Parameterise the rounded part by arc length, keeping each weft
+  // parallel all the way around the lip. Sample it once per row.
+  const nx=84,ny=57
+  const rows=Array.from({length:ny+1},(_,i)=>{
+    const v=i/ny
+    const n=path.getUtoTmapping(min(1,v/.727))*(angles.length-1)
+    const j=min(Math.floor(n),angles.length-2)
+    return angles[j]+(angles[j+1]-angles[j])*(n-j)
+  })
+  const point=(u,v,inside=0)=>{
+    const fall=ramp((v-.54)/.29),end=ramp((v-.739)/.261)
+    const bend=ramp((v-.195)/.53)
+    const x=.595*(u-.5)*(1-.048*bend+.025*end)
+           +.032*(1-bend)-.018*bend+.006*sin(8*v+4*u)+.007*cos(6*u+4*v)
+    const t=max(0,rows[round(v*ny)]+.037*sin(7*u+1)*(1-v)**6)
+    const [surface,front]=drape(x,t)
+    const hem=.035*sin(4.7*u+1.4)+.016*cos(12*u+.73)+.009*cos(29*u-1.4)
+    let relief=.0028*(1+cos(27*u-5*v))+.008*bell((u-.75+.42*v)/.097)*bell((v-.27)/.21)
+    for(const [at,drift,w,h] of gathers){
+      const centre=at+drift*bend+.013*sin(7*v+11*at)+.012*end*cos(at*9)
+      const width=w*(1+.17*cos(v*6+at*17))
+      relief+=h*bell((u-centre)/width)*(.87+.17*sin(v*9+at*12))
     }
-    o.geometry.computeVertexNormals()
+    const depth=.004+.005*ramp((v-.46)/.15)+.003*bell((v-.61)/.14)+relief*(.87+.31*fall)-.0065*inside
+    // A soft shell with a slight roll at each edge; thickness continues
+    // across the bend without collapsing onto the opposite surface.
+    const up=max(0,sin(t)),forward=cos(t)
+    const drop=.166*max(0,(v-.727)/.273)
+    const y=surface+depth*up+hem*end-drop
+    const z=front+depth*forward+fall*(.017+.014*sin(u*9)*end)
+    return new T.Vector3(x,y,z)
   }
-  return g
+  for(const side of [0,1]){
+    blanket.panel(nx,ny,(u,v)=>point(u,v,side),!side)
+    blanket.panel(nx,1,(u,k)=>point(u,side,k),!!side)
+    blanket.panel(1,ny,(k,v)=>point(side,v,k),!!side)
+  }
+  const rng=random(371)
+  // Pairs of twisted strands held by a short knot with uneven loose ends.
+  for(let j=0;j<42;j++){
+    const u=(j+.5+.17*rng())/42,lean=.017*rng()-.004
+    const length=.076+.019*rng()+.004*cos(15*u)
+    for(const side of [-1,1]){
+      const a=point(u+.0049*side,1,.5),curl=.008*rng(),twist=2.2*rng()
+      fringe.panel(5,6,(s,v)=>{
+        const r=.0026*(1-.34*v+.35*bell((v-.17)/.14))
+        const open=side*(.0018+.0039*v*v),phase=twist+6*v
+        return new T.Vector3(
+          a.x+r*cos(tau*s)+lean*v+open*sin(phase),
+          a.y+.0028-length*v,
+          a.z+r*sin(tau*s)+curl*v+open*cos(phase))
+      })
+    }
+  }
+  const marl=weave('marl',384,640)
+  const yarn=new T.MeshStandardMaterial({name:root.name,color:0xe8d7ba,
+    map:marl,bumpMap:marl,bumpScale:.00062,roughness:.92})
+  const fringeMat=new T.MeshStandardMaterial({name:'棉线流苏',color:0xd5c1a4,roughness:.95})
+  for(const [fabric,material] of [[blanket,yarn],[fringe,fringeMat]]){
+    const mesh=new T.Mesh(fabric.geometry(),material)
+    mesh.name=material.name
+    mesh.castShadow=mesh.receiveShadow=true
+    root.add(mesh)
+  }
+  return root
 }

@@ -59,7 +59,7 @@ def place(obj,key):
 cache={}
 def material(r,role):
     col=list(r['color']);t=r['tex'];rough=r['rough'];metal=r['metal'];alpha=r['opacity']
-    key=(tuple(col),t,rough,metal,alpha,role,tuple(r.get('emission',[])))
+    key=(tuple(col),t,rough,metal,alpha,role,tuple(r.get('emission',[])),r.get('finish'))
     if key in cache:return cache[key]
     mat=bpy.data.materials.new(role or t or r['name'])
     cache[key]=mat
@@ -124,7 +124,21 @@ def material(r,role):
     if role=='纱帘':
         a=node('BsdfTranslucent',0,530);a.inputs[0].default_value=(.72,.67,.56,1)
         b=node('BsdfTransparent',0,275)
+        # Grazing folds and the double hem transmit less light than the
+        # broad flats. The weave is also visible against a dark exterior.
         q=mix(a.outputs[0],b.outputs[0],.22)
+        if r.get('finish')=='茶区细纱':
+            uv=node('SeparateXYZ',-760,270)
+            link(node('TexCoord',-950,260).outputs['UV'],uv.inputs[0])
+            hem=node('Math',-480,270);hem.operation='GREATER_THAN'
+            link(uv.outputs[1],hem.inputs[0]);hem.inputs[1].default_value=.03
+            slope=node('MapRange',-475,495)
+            link(node('LayerWeight',-790,500).outputs['Facing'],slope.inputs[0])
+            slope.inputs[3].default_value=.48;slope.inputs[4].default_value=.11
+            opacity=node('Math',-210,430);opacity.operation='MULTIPLY_ADD'
+            link(slope.outputs[0],opacity.inputs[0]);link(hem.outputs[0],opacity.inputs[1])
+            opacity.inputs[2].default_value=.075
+            link(opacity.outputs[0],q.node.inputs[0])
         link(q,output.inputs[0]);return mat
     shader=node('BsdfPrincipled',0,300);s=shader.inputs
     if t in ('mist','tide'):link(texture(t),s['Base Color'])
@@ -181,21 +195,24 @@ def material(r,role):
     if role=='黑晶屏':
         col=[.044,.047,.052];metal=1;rough=.042
     if role=='皮革':
-        col=[.137,.052,.026];rough=.238;normal('hide',.154)
+        col=[.137,.052,.026];rough=.336;normal('hide',.19)
         # Variegated colour and roughness follow the same waxed hide.
-        grain=node('TexNoise',-740,650);grain.inputs['Scale'].default_value=16
+        grain=node('TexNoise',-740,650);grain.inputs['Scale'].default_value=10
         grain.inputs['Detail'].default_value=5;grain.inputs['Roughness'].default_value=.59
         link(node('TexCoord',-995,660).outputs['Object'],grain.inputs['Vector'])
         shade=node('ValToRGB',-490,596)
-        for e,at,c in zip(shade.color_ramp.elements,(.25,.75),((.083,.030,.015,1),(.197,.079,.039,1))):
+        for e,at,c in zip(shade.color_ramp.elements,(.25,.75),((.106,.04,.018,1),(.173,.066,.032,1))):
             e.position=at;e.color=c
         link(grain.outputs[0],shade.inputs[0]);link(shade.outputs[0],s['Base Color'])
         gloss=node('Math',-240,650);gloss.operation='MULTIPLY_ADD'
-        gloss.inputs[1].default_value=-.18;gloss.inputs[2].default_value=.334
+        gloss.inputs[1].default_value=-.16;gloss.inputs[2].default_value=.416
         link(grain.outputs[0],gloss.inputs[0]);link(gloss.outputs[0],s['Roughness'])
-        s['Coat Weight'].default_value=.38;s["Coat Roughness"].default_value=.158
+        s['Coat Weight'].default_value=.18;s["Coat Roughness"].default_value=.245
+    if r['kind']==1 and r['name'] in ('扶手外板','后框','承托底框'):
+        normal('hide',.12)
+        rough=.395
     if role=='灯芯':
-        s['Emission Color'].default_value=(1,.67,.37,1);s['Emission Strength'].default_value=2.35
+        s['Emission Color'].default_value=(1,.67,.37,1);s['Emission Strength'].default_value=9 if args.night else .47
     if t=='veneer':col=[col[0]*.776,col[1]*.942,col[2]*1.117]
     if t in ('oak','veneer'):
         f=node('MixRGB',-490,300);f.blend_type='MULTIPLY';f.inputs[0].default_value=1
@@ -209,18 +226,29 @@ def material(r,role):
     if role=='玻璃':
         rough=.074;metal=.29
     if role=='烟色玻璃':
-        col=[.045,.036,.042];rough=.117;metal=.65
+        col=[.14,.084,.039];rough=.102;metal=.37
     if role=='乳胶漆':
         # Diffuse pigments absorb roughly twenty percent per bounce.
         col=[i*.815 for i in col]
+        fine=node('TexNoise',-700,-30);fine.inputs['Scale'].default_value=430
+        fine.inputs['Detail'].default_value=2
+        link(node('TexCoord',-995,-30).outputs['Object'],fine.inputs[0])
+        tooth=node('Bump',-365,0);tooth.inputs['Strength'].default_value=.21
+        tooth.inputs['Distance'].default_value=.00023
+        link(fine.outputs[0],tooth.inputs['Height']);link(tooth.outputs[0],s['Normal'])
     s['Base Color'].default_value=(*col,1);s['Roughness'].default_value=rough;s['Metallic'].default_value=metal
     mat.diffuse_color=(*col,1)
-    if role=='黑晶屏':
+    if t=='oliveLeaf':
+        # Thin pigments transmit a little warm light from the window.
+        leaf=node('BsdfTranslucent',0,645)
+        link(f.outputs[0],leaf.inputs[0])
+        q=mix(shader.outputs[0],leaf.outputs[0],.11)
+    elif role=='黑晶屏':
         q=mix(shader.outputs[0],node('BsdfDiffuse',100,565).outputs[0],.003)
     elif role in ('玻璃','烟色玻璃'):
         glass=node('BsdfTransparent',50,555)
         glass.inputs[0].default_value=(.94,.977,.96,1) if role=='玻璃' else (.98,.84,.68,1)
-        q=mix(shader.outputs[0],glass.outputs[0],.88 if role=='玻璃' else .66)
+        q=mix(shader.outputs[0],glass.outputs[0],.88 if role=='玻璃' else .76)
     else:q=shader.outputs[0]
     link(q,output.inputs[0]);return mat
 def region(r,mid):
@@ -303,7 +331,7 @@ def area(name,pos,target,width,height,power,col=(.814,.918,1)):
         power*=.022 if name!='厨房窗外日光' else 0
         col=(.27,.47,1)
     lamp.energy=power;lamp.color=col
-    o=bpy.data.objects.new(name,lamp);place(o,'照明');orient(o,pos,target);o.visible_glossy=name in ('南窗','吊灯漫反射','茶桌灯','阅读灯','南窗斜阳');lamp.specular_factor=.71 if name in ('南窗','吊灯漫反射','茶桌灯','阅读灯','南窗斜阳') else 0
+    o=bpy.data.objects.new(name,lamp);place(o,'照明');orient(o,pos,target);o.visible_glossy=name in ('南窗','吊灯漫反射','茶桌灯','阅读灯');lamp.specular_factor=.71 if name in ('南窗','吊灯漫反射','茶桌灯','阅读灯','南窗斜阳') else 0
 def bulb(name,pos,power,radius,col=(1,.54,.232)):
     lamp=bpy.data.lights.new(name,'POINT')
     lamp.energy=power;lamp.color=col;lamp.shadow_soft_size=radius
@@ -315,20 +343,26 @@ power=1.65 if args.night else .58
 bulb('褶罩下口',(1.718,1.265,-1.89),4.1*power,.126)
 bulb('褶罩上口',(1.718,1.652,-1.89),2.5*power,.095)
 bulb('柜灯反照',(1.855,.688,1.529),2.3*power,.11)
-bulb('乳玻璃下口',(1.66,.646,1.567),1.2*power,.089)
+bulb('乳玻璃下口',(1.66,.646,1.567),1.16*power,.104)
 if args.night:
-    area('树下灯',(-1.32,.461,-1.60),(-1.225,1.45,-1.648),.105,.1,4.65,(1,.57,.20))
-    area('叶影',(-.727,1.226,-1.013),(-1.34,1.705,-1.60),.31,.29,8.2,(1,.72,.41))
-    area('茶区回光',(-.55,1.97,-2.067),(.325,.86,-2.85),.82,.38,6.35,warm)
+    # Small sources within the amber shades. Keep the ceiling bounce
+    # distinct from the downward pool and soften the light on the plaster.
+    for i in range(6):
+        a=math.pi*i/3+.15
+        bulb('琥珀灯芯',(math.cos(a)*.34,2.433,-.54+math.sin(a)*.34),.34,.054,(1,.49,.199))
+    area('树下灯',(-1.18,.468,-1.60),(-1.215,1.47,-1.648),.085,.085,3.5,(1,.57,.20))
+    area('叶影',(-.347,1.268,-1.014),(-1.34,1.705,-1.60),.16,.15,10.1,(1,.72,.41))
+    area('茶区回光',(-.55,1.97,-2.067),(.325,.86,-2.85),.82,.38,9.9,warm)
     area('阅读灯',(1.47,1.44,-1.737),(1.48,.79,-.501),.34,.29,5.1,warm)
     area('柜面漫反射',(1.53,.825,1.528),(1.37,.74,.96),.24,.19,1.76,warm)
-    area('茶桌灯',(.62,2.48,-2.77),(.4,.785,-3.09),.32,.24,6,warm)
+    area('茶桌灯',(.62,2.48,-2.77),(.4,.785,-3.09),.32,.24,9.8,warm)
     area('茶桌上方',(-.64,2.487,-2.85),(.19,.744,-2.926),.126,.126,4.0,warm)
-    area('吊灯漫反射',(0,2.253,-.54),(1.47,.73,-.48),.82,.73,15.5,warm)
+    area('吊灯漫反射',(0,2.253,-.54),(1.47,.73,-.48),.9,.83,12.9,warm)
 else:
     # Late afternoon sun, projected through the actual balcony and window.
-    area('南窗斜阳',(-3.76,3.976,-9.27),(1.31,.56,-.53),.44,.44,2180,(1,.75,.473))
-area('南窗',(-.04,1.39,-3.977),(-.04,1.13,-1),2.76,2.12,145)
+    area('南窗斜阳',(2.01,4.86,-10),(-.23,0,0),.161,.161,3120,(1,.733,.454))
+area('茶水柜暗槽',(1.818,1.455,-3.255),(1.672,.88,-3.255),.061,.723,.68 if args.night else .45,warm)
+area('南窗',(-.04,1.39,-3.977),(-.04,1.13,-1),2.76,2.12,116)
 area('洗衣区',(-3.67,1.32,-4.08),(-3.67,1.14,-2),2.95,2.15,226)
 area('灶台窗',(1.635,1.63,8.14),(1.635,1.12,5),.98,1.30,138)
 area('吧台窗',(-.4875,1.54,8.59),(-.4875,1.18,5),1.31,1.48,207)
@@ -350,7 +384,8 @@ area('梯厅筒灯反射',(-4.16,5.26,.42),(-4.16,4.23,.43),.76,.5,10,warm)
 area('书桌窄窗',(-6.05,1.58,5.20),(-5.15,1.47,5.20),.44,1.22,14)
 positions={
  'living':((-1.60,1.23,2.35),(.844,1.075,-.345),17.7),
- 'cabinet':((.29,.935,2.22),(1.743,.451,1.686),34.7),
+ 'cabinet':((.16,.91,2.33),(1.681,.437,1.715),30.5),
+ 'teasink':((.766,1.567,-2.771),(1.727,1.018,-3.263),31),
  'olive':((-.029,1.445,-.81),(-1.287,1.338,-1.66),45),
  'hide':((.053,1.07,-1.698),(1.422,.634,-.556),45),
  'kitchen':((-.84,1.414,.42),(.235,.748,3.643),21.6),

@@ -60,7 +60,7 @@ function add(root,name,geometry,material){
 }
 
 // Combine disjoint fabric panels or tassels into a single draw per finish.
-function cloth(){
+export function cloth(){
   const positions=[],uv=[],indices=[]
   return {
     panel(w,h,point,flip=false){
@@ -161,35 +161,43 @@ const ticking=[
   [.856,.912,charcoal],[.92,.936,camel]
 ]
 
-function cushion(square){
+function cushion(square,variant=0){
   const root=group(square?'苔绿绒靠枕':'条纹亚麻腰枕')
-  const W=square?.23:.24,H=square?.23:.15,D=square?.099:.081
+  const W=square?.226:.24,H=square?(variant?.23:.22):.15,D=square?.092:.078
   const nx=68,ny=square?58:40
   const shell=cloth(),edge=[]
-  // Two curved faces meet at a pinched, slightly wandering knife edge.
-  // Concentrating samples towards the seam resolves the roll at the join.
+  // A crease starts under tension at a seam. Its centreline wanders and
+  // the adjacent stuffed ridges soften away from the edge of the cover.
+  const tuck=(u,d,start,slope,width,reach)=>{
+    if(d>2*reach)return 0
+    const t=(u-start-d*slope+.03*sin(8*d))/(width+.074*d)
+    return bell(d/reach)*(.36*bell(t-1.75)-bell(t)+.27*bell(t+1.9))
+  }
+  const sign=variant?-1:1,seed=square?(variant?4:0):2
   const profile=(u,v,side)=>{
     const s=2*u-1,t=2*v-1
     const x=.48*s+.52*sin(PI*s/2),y=.48*t+.52*sin(PI*t/2)
-    const corner=x**6*y**6,high=(y+1)*.5,seed=square?0:2
-    const dz=(1-abs(x)**2.45)*(1-abs(y)**2.4)
-    const loft=max(0,dz)**.46
-    const crease=x+.085*sin(3*y+seed)+.034*cos(5*x+y)
-    const edgeX=bell((abs(x)-.82)/.18)
-    const edgeY=bell((abs(y)-.79)/.26)
-    const gather=.0058*edgeY*(sin(27*crease)+.51*sin(52*crease+seed))
-        +.006*edgeX*sin(24*y+4*sin(3*x)+3*x+seed)
-    const tuck=.023*bell((x-.08)/.15)*bell((y-.85)/.26)
-    const pleat=square?.0055*bell(sin(PI*7.5*(crease*.84+.16*x))/.34):0
-    const depth=loft*(D+gather*1.9-tuck-pleat+.004*cos(4*x+3*y))
-    const seam=.009*sin(3.7*x+seed)*y+.005*cos(8*y-3*x)+.004*sin(13*x+2*y)
-    const X=W*x*(.946+.055*y**2-.026*corner)+.007*sin(2*y+seed)*high
-    const Y=H*(1+y*(.967+.029*x**2-.029*corner))-.013
-      +.008*sin(4*x+seed)*high-.016*bell((x-.08)/.17)*high**6
-    const Z=side*depth+seam
-    const lean=square?.34:.39
+    const corner=x**6*y**6,high=(y+1)*.5
+    const dz=(1-abs(x)**2.38)*(1-abs(y)**2.48)
+    const loft=max(0,dz)**.48
+    const a=x*sign,b=1-y,f=1+y
+    const tension=.015*tuck(a,b,-.69,.54,.042,.4)+.022*tuck(a,b,.27,-.19,.057,.36)
+      +.009*tuck(a,b,.56,-.33,.04,.21)+.011*tuck(a,b,-.36,.047,.033,.23)
+      +.021*tuck(a,f,-.52,.34,.055,.48)+.012*tuck(a,f,-.28,.16,.04,.24)
+      +.018*tuck(a,f,.68,-.62,.047,.31)+.013*tuck(a,f,.04,.34,.061,.32)
+      +.017*tuck(y,1-a,-.6,.44,.057,.41)+.012*tuck(y,1-a,.38,-.31,.05,.3)
+      +.013*tuck(y,1+a,.6,-.58,.046,.36)+.011*tuck(y,1+a,-.19,.18,.051,.32)
+    const tuckTop=.022*bell((a-.14)/.2)*bell((y-.85)/.37)
+    const depth=loft*(D+tension-tuckTop+.006*cos(4*x+3*y+seed)-.006*y)
+    const seam=.009*sin(3.7*x+seed)*y+.005*cos(8*y-3*x)+.003*sin(13*x+2*y)
+    const X=W*x*(.939+.063*y**2-.044*corner)+.009*sin(2*y+seed)*high+.014*high*a*x
+    const Y=H*(1+y*(.947+.059*x**2-.031*corner))-.013
+      +(.011*sin(4*x+seed)-.011*a)*high-.019*bell((a-.14)/.22)*high**6
+    const Z=side*depth+seam+.012*x*y
+    const lean=square?.31:.37
     const height=Y+lean*Z
-    return V(X,.49*(height+sqrt(height*height+.00003)),Z-lean*(Y-H))
+    // The lower seam beds into the leather a few millimetres under load.
+    return V(X,.505*(height+sqrt(height*height+.00007))-.012+.013*high,Z-lean*(Y-H))
   }
   for(const side of [1,-1])shell.panel(nx,ny,(u,v)=>profile(u,v,side),side<0)
   for(let i=0;i<nx;i++)edge.push(profile(i/nx,0,1))
@@ -197,7 +205,7 @@ function cushion(square){
   for(let i=nx;i>0;i--)edge.push(profile(i/nx,1,1))
   for(let j=ny;j>0;j--)edge.push(profile(0,j/ny,1))
   const velvet=square&&fabric('mossVelvet',320,320,(u,v)=>{
-    const f=201+11*cos(15*u+2*sin(12*v))+7*sin(31*v-7*u)-24*bell(sin(PI*15*u)/.24)
+    const f=186+12*cos(15*u+2*sin(12*v))+8*sin(31*v-7*u)+6*sin(33*u+14*v)
     return [f,f,f]
   })
   const cover=square ? wool('苔绿天鹅绒',0x828449,velvet,.71)
@@ -207,7 +215,7 @@ function cushion(square){
   add(root,'滚边',welt,wool('棉麻包绳',square?0x555731:0xb69570))
   return root
 }
-export const createOlive=()=>cushion(true)
+export const createOlive=(variant=0)=>cushion(true,variant)
 export const createStripe=()=>cushion(false)
 
 const hem=[

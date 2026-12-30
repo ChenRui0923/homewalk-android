@@ -23,7 +23,7 @@ export function lightFittings(group,{frame,wood}){
      [.073,.033],[.066,.053],[.054,.073],[.049,.079],[.046,.079],[.046,.075]]
    const lamp=add(group,new T.LatheGeometry(shell.map(p=>new T.Vector2(...p)),40),smoke,u,2.406,v)
    smoke.side=T.DoubleSide
-   const b=add(group,new T.SphereGeometry(.028,12,10),std(0xfff1d8,.2,.05,{emissive:0xffedc0,emissiveIntensity:1.83}),u,2.39,v)
+   const b=add(group,new T.SphereGeometry(.028,12,10),std(0xfff1d8,.2,.05,{name:'琥珀灯芯',emissive:0xffedc0,emissiveIntensity:1.83}),u,2.39,v)
    b.scale.y=1.25
    cyl(.032,.033,.007,u,2.343,v,brass)
    cyl(.015,.015,.02,u,2.359,v,metal)
@@ -46,14 +46,22 @@ export function lightFittings(group,{frame,wood}){
 }
 
 function sheer(group,x0,x1,loops){
- const nx=loops*12,ny=22
+ const nx=loops*21,ny=54
  const geo=new T.PlaneGeometry(1,1,nx,ny),a=geo.attributes.position
  const color=[]
  for(let i=0;i<=ny;i++)for(let j=0;j<=nx;j++){
-   const v=i/ny,u=j/nx,b=u*loops*PI*2+.24*v*Math.cos(3*j/nx*PI)
-   const x=x0+u*(x1-x0)+.014*v*Math.sin(b*1.5+v),y=2.54-v*2.52+.009*Math.sin(b*1.5)*v**3,z=-3.69+.045*Math.cos(b)+.009*Math.sin(b*2.1)+.019*v*v
+   const v=i/ny,u=j/nx
+   // Pinched heading, looser creases below. Neighbouring folds spread by
+   // different amounts so the hem does not read as a row of identical fins.
+   const phase=u*loops*PI*2
+   const b=phase+.33*Math.sin(phase*.42)+v*(.49*Math.cos(u*9)+.27*Math.sin(phase*.68+2*v))
+   const pinch=.5+.5*Math.cos(b)
+   const depth=(loops===3?.036:.046)*(1-.23*v+.14*Math.sin(phase*.38+v))
+   const x=x0+u*(x1-x0)+.004*Math.sin(b*2)*Math.exp(-v*12)+.014*v*Math.sin(phase*.47+v)
+   const y=2.538-v*2.517+(.004*Math.cos(b)+.006*Math.cos(phase*.34)+.0017*Math.sin(phase*2.1))*v**4
+   const z=-3.682+depth*(Math.cos(b)+.175*Math.sin(b*2+.27))+.026*v*v+.007*Math.sin(v*6+u*3)
    a.setXYZ(i*(nx+1)+j,x,y,z)
-   const k=(.728+.17*Math.cos(b-.5)+.075*Math.sin(2*b))*(.92+.1*Math.sin(v*PI))
+   const k=(.58+.32*pinch+.06*Math.sin(2*b))*(.95+.06*Math.sin(v*PI))
    color.push(k,k,k)
  }
  geo.setAttribute('color',new T.Float32BufferAttribute(color,3));geo.computeVertexNormals()
@@ -63,6 +71,17 @@ function sheer(group,x0,x1,loops){
  const m=tex(c);m.wrapS=m.wrapT=T.RepeatWrapping;m.repeat.set(loops*.45,7)
  const curtain=add(group,geo,basic(0xfffef9,{map:m,transparent:true,opacity:.74,side:T.DoubleSide,depthWrite:false,vertexColors:true}))
  curtain.renderOrder=3
+ curtain.material.name='茶区细纱'
+ curtain.material.onBeforeCompile=s=>{
+   s.vertexShader='varying vec2 muslin;\n'+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nmuslin=uv;')
+   s.fragmentShader='varying vec2 muslin;\n'+s.fragmentShader.replace('#include <opaque_fragment>',`
+      float border=1.-smoothstep(.029,.03,min(muslin.y,1.-muslin.y));
+      float hem=1.-smoothstep(.0005,.0014,abs(muslin.y-.029));
+      diffuseColor.a=mix(diffuseColor.a,.93,border);
+      outgoingLight*=1.-.13*hem-.08*border;
+      #include <opaque_fragment>`)
+ }
+
 }
 export function windowSide(group,materials){
  const {frame,wall,wood,stone,trim}=materials,{box,plane,cyl,shadow}=kit(group)
@@ -81,24 +100,43 @@ export function windowSide(group,materials){
  box(.103,.02,.035,.798,1.48,-3.79,frame,.007)
  box(4.075,.20,1.53,0,2.64,-3.13,trim)
  box(3.33,.024,.027,-.1,2.516,-3.689,frame)
- for(const x of [-.72,.69])cyl(.058,.058,.009,x,2.536,-2.85,frame)
+ for(const x of [-.72,.69]){
+   cyl(.058,.058,.009,x,2.536,-2.85,frame)
+   cyl(.037,.038,.003,x,2.531,-2.85,basic(0xffebc9))
+ }
  sheer(group,-1.54,-.59,7);sheer(group,1.25,1.49,3)
  // The right-hand tea counter is separate from the kitchen sink.
  box(.2,2.53,1.54,2.11,1.265,-3.13,wall)
  box(.48,2.53,.394,1.792,1.265,-2.56,wood,.003)
  box(.48,2.53,.10,1.792,1.265,-3.808,wood)
- box(.41,.78,1.018,1.787,.447,-3.259,wood)
+ box(.41,.565,1.018,1.787,.3395,-3.259,wood)
  box(.42,.08,1.012,1.81,.04,-3.259,frame)
  for(const z of [-3.516,-3.006]){
    box(.022,.763,.506,1.566,.454,z,wood,.002)
    box(.293,.737,.506,1.855,2.158,z,wood,.004)
  }
- box(.47,.032,1.015,1.78,.851,-3.26,stone,.005)
+ // Cut right through the stone and drop the drain below the lip.
+ const top=new T.Shape()
+ top.moveTo(-.235,-.5075);top.lineTo(.235,-.5075);top.lineTo(.235,.5075)
+ top.lineTo(-.235,.5075);top.closePath()
+ const hole=new T.Path()
+ hole.absarc(-.045,.012,.145,0,2*PI,true);top.holes.push(hole)
+ const slab=add(group,new T.ExtrudeGeometry(top,{depth:.028,bevelSize:.002,bevelThickness:.002,bevelSegments:2,curveSegments:32}),stone,1.78,.837,-3.26)
+ slab.rotation.x=-half;slab.name='茶区石材台面'
+ slab.userData.large=true
  box(.043,.91,1.017,1.977,1.32,-3.26,stone)
  box(.013,.28,1.018,1.935,1.653,-3.26,frame)
  for(const y of [1.514,1.784])box(.292,.02,1.018,1.828,y,-3.26,frame)
- cyl(.164,.162,.008,1.753,.868,-3.272,frame)
- cyl(.153,.153,.003,1.753,.873,-3.272,std(0x121212,.36,.15))
+ const gunmetal=std(0x504c49,.34,.64),steel=std(0xa49b8e,.24,.79)
+ const bowl=[[.151,.866],[.151,.869],[.148,.870],[.143,.870],[.140,.866],[.14,.856],
+   [.137,.752],[.134,.733],[.127,.724],[.11,.72],[.041,.714],[.031,.71],[.028,.706]]
+ const sink=add(group,new T.LatheGeometry(bowl.map(p=>new T.Vector2(...p)),64),gunmetal,1.735,0,-3.272)
+ sink.name='茶水盆内壁'
+ cyl(.031,.029,.005,1.735,.707,-3.272,steel,48)
+ cyl(.026,.026,.003,1.735,.709,-3.272,frame,48)
+ cyl(.021,.022,.003,1.735,.712,-3.272,steel,48)
+ cyl(.013,.012,.012,1.77,1.117,-3.27,gunmetal)
+ cyl(.026,.026,.005,1.906,.872,-3.27,gunmetal)
  path(group,[[1.906,.87,-3.27],[1.906,1.168,-3.27],[1.852,1.233,-3.27],[1.77,1.185,-3.27],[1.77,1.12,-3.27]],.012,frame)
  cyl(.022,.023,.097,1.906,.908,-3.27,frame)
  shadow(1.57,-3.11,.55,1.83,.42)

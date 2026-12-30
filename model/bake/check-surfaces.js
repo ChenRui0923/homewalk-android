@@ -24,6 +24,11 @@ export function checkSurfaces(flat,valid,list) {
     }
     return hit
   }
+  // The tea counter must have a real opening, including after batching.
+  for(const [x,y] of [[1.57,.867],[1.59,.870],[1.735,.7135],[1.816,.7175]]){
+    const hit=surface([x,1.02,-3.272],[0,-1,0],.4)
+    assert(hit&&Math.abs(hit.point.y-y)<.002,'Tea basin profile at '+x)
+  }
   // Leave the full 1.54 m between the wall finishes, also beside the washer.
   for(const x of [-2.928,-3.32,-4.135,-4.714,-4.973]) {
     assert(valid(x,-2.57,0))

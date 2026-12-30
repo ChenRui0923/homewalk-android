@@ -1,3 +1,4 @@
+import {windowLight} from './window-light.js'
 import {illumination} from './time-of-day.js'
 import {editor} from './editor.js'
 import {touches} from './placement.js'
@@ -60,6 +61,7 @@ function boot(){
  scene.add(hemi,sky)
  const {flat,staticRects,upper,list}=room(scene,'dusk')
  shade(flat)
+ const shadows=windowLight(renderer,scene,flat,list)
  const setLight=illumination(scene,flat,hemi,sky)
  const lightSwitch=$('#twilight')
  function switchTime(next){
@@ -72,8 +74,8 @@ function boot(){
  lightSwitch.onclick=()=>switchTime(!night)
  // Keep the lights registered: switching a piece off only zeros its power,
  // so trying different combinations doesn't compile new shader variants.
- const lamps=[['floorLamp',1.317,.39,1.46],['lantern',.195,.068,.79],['fern',.20,.066,.72],['opal',.202,.118,1.21],['tree',.478,.29,1.89]].map(([id,h,power,range])=>{
-   const light=new T.PointLight(0xffc385,0,range,2)
+ const lamps=[['floorLamp',1.317,.39,1.46],['lantern',.195,.068,.79],['fern',.20,.066,.72],['opal',.219,.186,1.41],['tree',.478,.225,2.04]].map(([id,h,power,range])=>{
+   const light=new T.PointLight(0xffbe78,0,range,id==='floorLamp'?1.56:2)
    scene.add(light)
    return {id,piece:list[id].g,light,h,power}
  })
@@ -96,7 +98,7 @@ function boot(){
  function legal(a,b,r=.173,all=rects){
   return walk(a,b,y,r,all,all===staticRects?upper:upperRects)
  }
- let spot=-1,sofaView=false,wideView=false
+ let spot=-1,sofaView=false,wideView=false,overview=0
  function activeSpot(i=where(x,z,y,yaw)){
   if(i===spot)return
   spot=i
@@ -113,13 +115,14 @@ function boot(){
    }
  }
  function go(i){
+  overview=0
   wideView=sofaView=false
   door.visible=i===reverse
   gate=0;door.rotation.y=0;action.hidden=!door.visible
   ;[x,z,yaw,pitch,y]=views[i];pace=0;phase=0;clearPosition();dirty=true;activeSpot(i)
  }
  function setMode(t){
-  if(t)wideView=false
+  if(t){wideView=false;overview=0}
   third=t;$('#first').setAttribute('aria-pressed',!t);$('#third').setAttribute('aria-pressed',t)
   dirty=true
  }
@@ -144,7 +147,7 @@ function boot(){
   const id=location.hash.slice(1)
   if(!id||id==='dusk'||id==='day'){
     if(id)switchTime(id==='dusk')
-    setMode(false);go(0);x=-1.60;z=2.35;clearPosition();yaw=-.736;pitch=-.103;wideView=true
+    setMode(false);go(0);x=-1.60;z=2.35;clearPosition();yaw=-.736;pitch=-.103;wideView=true;overview=1
     return
   }
   if(id==='sofa')return sofaFront()
@@ -170,6 +173,7 @@ function boot(){
    return [spot,y>2.35]
   },
   sync(down,up){
+   shadows.changed()
    if(down){rects=down;upperRects=up;clearPosition()}
    dirty=true
   },
@@ -336,6 +340,11 @@ function boot(){
     if(progress>=1){door.visible=false;gate=0}
     dirty=true
    }
+   if(!wideView&&overview>0){
+     overview=T.MathUtils.damp(overview,0,10,dt)
+     if(overview<.005)overview=0
+     dirty=true
+   }
    if(!dirty)return
    activeSpot()
    player.visible=third
@@ -361,9 +370,12 @@ function boot(){
     camera.fov=portrait?85:clamp(67-(camera.aspect-1.38)*14,52,76)
     // Match the 17.7 mm study on landscape screens. Cap the vertical
     // angle on phones to avoid stretching the walls above the viewer.
-    if(wideView){
-      camera.fov=clamp(360/PI*Math.atan((portrait?.89:18/17.7)/camera.aspect),54,122)
-      if(portrait)camera.rotation.y+=.047
+    if(overview){
+      const fov=clamp(360/PI*Math.atan((portrait?.845:18/17.7)/camera.aspect),54,119)
+      camera.fov=T.MathUtils.lerp(camera.fov,fov,overview)
+      camera.position.y-=.25*overview
+      camera.rotation.x+=.06*overview
+      if(portrait)camera.rotation.y+=.035*overview
     }
     // Keep both side pieces in the sofa overview, even on tall phones.
     if(sofaView)camera.fov=Math.max(camera.fov,Math.min(122,360/PI*Math.atan(.805/camera.aspect)))
@@ -390,9 +402,11 @@ function boot(){
      const enabled=piece.visible&&!above&&(id!=='fern'||modern)&&(id!=='tree'||(modern&&night))
      light.intensity=enabled?power*(night?2.25:.7):0
      if(id==='floorLamp'&&modern)light.position.set(-.2,1.435,-.43).applyQuaternion(piece.quaternion).add(piece.position)
+     else if(id==='floorLamp'&&piece.children[2]?.visible)light.position.set(0,1.44,0).add(piece.position)
      else if(id==='tree')light.position.set(.085,.685,.081).applyQuaternion(piece.quaternion).add(piece.position)
      else light.position.set(0,h,0).add(piece.position)
    }
+   shadows.draw(night)
    renderer.render(scene,camera);dirty=false
  }
  T.DefaultLoadingManager.onLoad=()=>{

@@ -15,7 +15,7 @@ function leatherGrain() {
   // Tileable low-contrast mottling, from broad dyed patches down to pores.
   // Store linear reflectance, so mip levels keep the colour stable at distance.
   const field = new Float32Array(size*size)
-  for (let n = 8, strength = .17; n <= size; n *= 2, strength *= .71) {
+  for (let n = 8, strength = .115; n <= size; n *= 2, strength *= .71) {
     const values = range(n*n, () => {
       seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0
       return strength * (seed / 2147483648 - 1)
@@ -49,7 +49,56 @@ function cuts(lo, hi, count, detail) {
     .filter(v => !detail.some(d => Math.abs(d - v) < 0.0015)), ...detail].sort((a, b) => a - b)
 }
 
-function skin(name, xs, angles, profile, material, welt, side = 1) {
+// Upholstery wraps into a thin bead around a padded end. Subdivide only
+// long internal diagonals to keep the original contour exactly watertight.
+function paddedEnd(rim, triangles, side) {
+  const n = rim.length, points = rim.slice(), mids = new Map(), faces = []
+  // The last triangle along an unsplit rim edge needs room for both
+  // half-diagonals. Allow a margin above half the longest boundary edge.
+  const limit = Math.max(.017, ...rim.map((p, j) => .78*p.distanceTo(rim[(j+1)%n])))
+  function lengthSq(i, j) {
+    const d = Math.abs(i-j)
+    if (i<n && j<n && (d===1 || d===n-1)) return 0
+    return points[i].distanceToSquared(points[j])
+  }
+  function split(a, b, c) {
+    const ab = lengthSq(a,b), bc = lengthSq(b,c), ca = lengthSq(c,a)
+    const longest = Math.max(ab, bc, ca)
+    if (longest < limit**2) {
+      faces.push([a,b,c])
+      return
+    }
+    if (longest===bc) [a,b,c] = [b,c,a]
+    else if (longest===ca) [a,b,c] = [c,a,b]
+    const key = Math.min(a,b) + ',' + Math.max(a,b)
+    if (!mids.has(key)) {
+      mids.set(key, points.length)
+      points.push(points[a].clone().lerp(points[b], .5))
+    }
+    const m = mids.get(key)
+    split(a,m,c)
+    split(m,b,c)
+  }
+  for (const face of triangles) split(...face)
+  for (let i = n; i < points.length; ++i) {
+    const p = points[i]
+    let distSq = Infinity
+    for (let j = 0; j < n; ++j) {
+      const a = rim[j], b = rim[(j+1)%n], u = b.y-a.y, v = b.z-a.z
+      const y = p.y-a.y, z = p.z-a.z, t = clamp((u*y+v*z)/(u*u+v*v))
+      distSq = Math.min(distSq, (y-u*t)**2 + (z-v*t)**2)
+    }
+    // Two short, oblique gathers start at the inside of the bend.
+    const y = p.y-.495, z = p.z*side+.013
+    const pinch = gauss((y-.51*z)/.011)*gauss((z-.055)/.062)
+      + .6*gauss((y+.75*z)/.009)*gauss((z-.04)/.044)
+    const fullness = 1 - Math.exp(-distSq/.023**2)
+    p.x += fullness*(.009 - .005*pinch)
+  }
+  return {points, faces}
+}
+
+function skin(name, xs, angles, profile, material, welt, side = 1, padded = false) {
   const xyz = [], colors = [], uv = [], indices = []
   const rows = angles.length
   const endpoints = []
@@ -75,13 +124,15 @@ function skin(name, xs, angles, profile, material, welt, side = 1) {
   // The wrapped arms have a concave section. Triangulate the actual contour.
   endpoints.forEach((ring, end) => {
     const start = xyz.length / 3
-    for (const v of ring) {
+    const triangles = THREE.ShapeUtils.triangulateShape(ring.map(p => new THREE.Vector2(p.z, p.y)), [])
+    const {points, faces} = end && padded ? paddedEnd(ring, triangles, side) : {points:ring, faces:triangles}
+    for (const v of points) {
       xyz.push(v.x, v.y, v.z)
-      colors.push(.76, .76, .76)
+      const tint = padded ? .82 + .095*clamp((v.y-.36)*7) : .76
+      colors.push(tint, tint, tint)
       uv.push(v.z * 6, v.y * 6)
     }
-    const triangles = THREE.ShapeUtils.triangulateShape(ring.map(p => new THREE.Vector2(p.z, p.y)), [])
-    for (const [a,b,c] of triangles)
+    for (const [a,b,c] of faces)
       indices.push(start + a, start + (end ? c : b), start + (end ? b : c))
   })
   const geom = new THREE.BufferGeometry()
@@ -134,26 +185,29 @@ function cushion(back, side, leather, welt) {
     const face = back ? clamp(1.5 * z) : clamp(y + z)
     const seamY = back ? gauss(dy / .006) * face : 0
     const tuck = back ? broad * gauss(dy / .072) * face : 0
-    const phase = side * 1.23 + Math.cos(33 * x + side) + 2.1 * y
-    // Folds radiate from the tucked intersections, fading across each panel.
-    const u = back ? dx / (.68 + 2.7 * Math.abs(dy)) : x + .021 * y * Math.sin(11 * x + side)
-    const ripples = .57 * Math.sin(126 * u + phase) + .43 * Math.cos(201 * u - 1.6 * phase)
-    const pull = back ? gauss(dy / .18) * (.11 + .89 * gauss(dx / .109)) : gauss((y + .74) / .63) * clamp(z + .2)
-    const folds = ripples * (.00045 + .009 * pull + .003 * gauss(edge / .067)) * (1 - end) * (.74 + .26 * Math.sin(55 * x + 4 * y + side))
-    const groove = .009 * seamX + .011 * broad + .005 * Math.cos(3 * Math.PI * x / w + Math.PI)
-    // Leather gathers at the top corners, seat fronts and the centre join.
-    const gather=gauss((edge-.031)/.056)*gauss((y+.04)/.68)*
-       Math.sin(y*39+edge*77+side*2+Math.sin(17*y))
-    const fan=gauss((dx-.54*Math.abs(dy))/.064)*gauss(dy/.122)*
-       Math.sin(186*dx-104*Math.abs(dy)+phase)
-    const piping=back?0:gauss((z-.40)/.025)*clamp(2*y)
-    const crease = back ? (.006*gather+.005*fan)*face : .004*gather+.0035*piping
-    // Tension around stitched intersections: creases radiate from the seam
-    // then disappear into a smoother centre, never into the seat silhouette.
-    const pinch = back ? face*gauss((dx-.45*Math.abs(dy))/.082)*gauss(dy/.136) :
-      clamp(z)*gauss((dx-.03*y)/.071)*gauss((y+.1)/.69)
-    const puckers = .0042*pinch*Math.cos(242*u+phase+Math.sin(46*dx+side))*(1-end)
-    const indent = puckers + groove + .012*seamY + .029*tuck - folds + crease
+    // Each stitched corner tensions a different patch of hide. The creases
+    // spread out and die away before the centre of the adjacent panel.
+    const hand = side * .87 + Math.sign(x) * 1.63
+    const phase = side * 1.23 + Math.cos(21*x+side) + 2.1*y
+    const pull = dx + (.10 * Math.sin(hand) + .22 * Math.sin(16*dx+hand)) * dy
+    const u = pull / (.64 + 3.9 * Math.abs(dy))
+    const fan = .0033 * Math.sin(133*u+phase) + .0017 * Math.cos(188*u-1.5*phase)
+    const radiate = gauss(pull / (.058 + .52*Math.abs(dy))) * gauss(dy / .131)
+    const fade = .58 + .42 * Math.sin(29*x + 3*y + side)
+    const wrinkle = back ? face * (fan*radiate + .00081 * Math.sin(92*x + phase)*gauss(dy/.21)) :
+      // Gather the lower lip in short groups instead of pleating the full seat.
+      clamp(z) * gauss((y+.64)/.46) * (.24+.76*fade) *
+        (.0036*Math.sin(143*x+phase+.63*Math.sin(42*x-3*y)) +
+         .0019*Math.cos(207*x+side+.41*Math.sin(67*x+6*y)))
+    const gather = gauss((edge-.031)/.056)*gauss((y+.04)/.68)*
+      Math.sin(y*32+edge*77+side*2+Math.sin(17*y))
+    const piping = back?0:gauss((z-.40)/.025)*clamp(2*y)
+    const crease = back ? .003*gather*face : .0024*gather+.002*piping
+    const groove = .008*seamX + .008*broad + .004*Math.cos(3*Math.PI*x/w+Math.PI)
+    const ease = face * (1-end) * (.0024*Math.cos(17*x+2.6*y+side) +
+      .0016*Math.sin(33*x+side+y+z))
+    const indent = groove + .010*seamY + (.023+.003*Math.cos(hand))*tuck
+      + crease + ease - wrinkle*(1-end)
     const tone = (1.02 - .68 * seamX) * (1 - .61 * seamY) * (1 - .52 * tuck) *
       (1 - .28 * gauss(edge / .045)) * (1 - .16 * broad)*(1-.34*piping)*(1+.034*Math.sin(14*x+3*y+side)+.027*Math.cos(33*x+9*y))
     if (back) {
@@ -166,8 +220,16 @@ function cushion(back, side, leather, welt) {
     const zz = z * (.371 - .086 * end - indent)
     return [x, yy, zz, tone * (.57 + .43 * clamp(2 * (z + .74))) * (.8 + .2 * clamp(y + 1))]
   }
+  // Protect measured clearances as the two cushions settle differently.
+  // Fit each elastic surface to the top of the seat/back and the forward
+  // envelope, leaving its origin and edge stitching in the same frame.
   const mesh = skin(back ? '绗缝靠背' : '绗缝座垫', xs, angles, profile, leather, welt)
   mesh.position.set(side * (w + .003), back ? .6362 : .31456, back ? -.308 : .12025)
+  const geom = mesh.children[0].geometry
+  geom.computeBoundingBox()
+  const {max} = geom.boundingBox
+  mesh.scale.y = ((back ? .9 : .45) - mesh.position.y) / max.y
+  if (!back) mesh.scale.z = (.50 - mesh.position.z) / max.z
   return mesh
 }
 
@@ -189,11 +251,11 @@ function rolledArm(side, leather, welt) {
     const scale = 1 - .15 * end - .045 * tuck + .054 * fold
     const ripple = (.0005 + .0029 * gauss(distance / .083)) * Math.cos(99 * x + 4 * t + side + 2 * Math.sin(33 * x + 3 * t))
     // Pleats around the outer roll turn onto the front panel.
-    const turn = .011 * gauss((x-.43)/.053) * Math.sin(4*t+side) * gauss((y-.52)/.09)
+    const turn = .006 * gauss((x-.43)/.053) * Math.sin(4*t+side) * gauss((y-.52)/.09)
     return [x+turn, .48 + (y - .48) * scale + ripple + .029*gauss((x+.19)/.35), z * scale + ripple,
       (.95 - .58 * tuck + .07 * fold) * (.64 + .36 * clamp((y - .35) * 6))]
   }
-  const mesh = skin('翻卷扶手', xs, angles, profile, leather, welt, side)
+  const mesh = skin('翻卷扶手', xs, angles, profile, leather, welt, side, true)
   mesh.rotation.y = -Math.PI/2
   // Fit the outer roll to 1.50 m from centre without moving the inner
   // seam away from the seat. The leather overhangs the frame by 150 mm.
@@ -209,8 +271,8 @@ export function createSofa() {
   group.name = '四人位油蜡皮沙发'
   const grain = leatherGrain()
   const leather = new THREE.MeshPhysicalMaterial({
-    name:'油蜡牛皮',color:0x865942,map:grain,roughness:.25,vertexColors:true,
-    clearcoat:.38,clearcoatRoughness:.169,envMapIntensity:.96
+    name:'油蜡牛皮',color:0x865942,map:grain,roughness:.336,vertexColors:true,
+    clearcoat:.18,clearcoatRoughness:.245,envMapIntensity:.89
   })
   // A grazing highlight from the real balcony opening follows the leather
   // normals. The response depends on the viewer and the folds of each panel.
@@ -230,7 +292,7 @@ export function createSofa() {
       float spread = 1.45*roughnessFactor * max(1., (hideWorld.z+3.874));
       vec2 d = abs(hit-vec2(-.04,1.39))-vec2(1.38,1.06);
       vec2 lobe=1.-smoothstep(vec2(-spread),vec2(spread),d);
-      float wax=.245+.41*pow(1.-saturate(dot(V,N)),3.);
+      float wax=.139+.305*pow(1.-saturate(dot(V,N)),3.);
       float visible=smoothstep(.07,.6,vColor.g);
       outgoingLight+=vec3(.88,.94,1.)*wax*lobe.x*lobe.y*smoothstep(.0,.58,-R.z)*visible;
       #include <opaque_fragment>`)
